@@ -1,0 +1,2252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNWM studio — watermark remover</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('unwm-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<style>
+  :root {
+    --bg: #080a10;
+    --bg-2: #0c0f18;
+    --panel: rgba(20, 24, 36, .82);
+    --panel-solid: #141824;
+    --line: rgba(255, 255, 255, .075);
+    --line-strong: rgba(255, 255, 255, .14);
+    --text: #e8eaf3;
+    --muted: #8d93a8;
+    --dim: #5f6579;
+    --accent: #8b7bff;
+    --accent-2: #35e0d0;
+    --danger: #ff6b81;
+    --warn: #ffc46b;
+    --ok: #5ee6a8;
+    --radius: 16px;
+    --field-bg: rgba(6, 8, 14, .6);
+    --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font: 13px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 700px at 8% -10%, rgba(139, 123, 255, .22), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(53, 224, 208, .12), transparent 55%),
+      radial-gradient(700px 500px at 55% 115%, rgba(255, 107, 129, .08), transparent 60%),
+      var(--bg);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  ::selection { background: rgba(139, 123, 255, .35); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.09); border-radius: 99px; border: 3px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.16); background-clip: padding-box; }
+
+  .app { display: grid; grid-template-columns: 372px 1fr; height: 100%; }
+
+  /* ---------------------------------------------------------------- sidebar */
+  .side {
+    display: flex; flex-direction: column; min-height: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,.035), transparent 30%), var(--panel);
+    border-right: 1px solid var(--line);
+    backdrop-filter: blur(24px);
+    box-shadow: var(--shadow);
+    z-index: 4;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; padding: 20px 20px 16px; }
+  .mark {
+    width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
+    flex: 0 0 auto;
+    background: linear-gradient(140deg, var(--accent), #5a4bff 55%, var(--accent-2));
+    box-shadow: 0 8px 22px rgba(139,123,255,.4), inset 0 1px 0 rgba(255,255,255,.35);
+    font-size: 17px; color: #0a0a12;
+  }
+  .mark svg { width: 18px; height: 18px; display: block; }
+  .brand h1 { font-size: 16px; letter-spacing: -.02em; font-weight: 650; }
+  .brand h1 em { font-style: normal; font-weight: 400; color: var(--muted); }
+  .brand p { font-size: 11px; color: var(--dim); letter-spacing: .04em; text-transform: uppercase; }
+
+  .scroll { overflow-y: auto; padding: 4px 16px 18px; flex: 1; min-height: 0; }
+  .card {
+    position: relative; padding: 14px; margin-bottom: 10px; border-radius: 14px;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
+    transition: border-color .2s;
+  }
+  .card:focus-within { border-color: rgba(139,123,255,.42); }
+  .card > .lbl { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+  .lbl b { font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: #b9bfd4; }
+  .lbl span { font-size: 11px; color: var(--dim); }
+
+  .field { display: flex; gap: 7px; align-items: center; }
+  .card input[type=text], .card input[type=number], .card select {
+    width: 100%; min-width: 0; padding: 9px 11px; border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: rgba(6, 8, 14, .6);
+    color: var(--text); font-size: 12.5px; outline: none;
+    transition: border-color .18s, box-shadow .18s;
+  }
+  .card input:focus, .card select:focus {
+    border-color: rgba(139,123,255,.65);
+    box-shadow: 0 0 0 3px rgba(139,123,255,.14);
+  }
+  .card input::placeholder { color: #4d5266; }
+  input[type=range] { accent-color: var(--accent); }
+  .icon-btn {
+    flex: 0 0 auto; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+    border: 1px solid var(--line-strong); background: rgba(255,255,255,.045); color: #cfd3e4;
+    transition: background .18s, border-color .18s, transform .12s;
+  }
+  .icon-btn:hover { background: rgba(139,123,255,.16); border-color: rgba(139,123,255,.45); }
+  .icon-btn:active { transform: translateY(1px); }
+  .hint { margin-top: 7px; font-size: 11px; color: var(--dim); display: flex; gap: 6px; align-items: center; }
+  .hint.warn { color: var(--warn); }
+
+  /* watermark drop */
+  .drop {
+    display: flex; gap: 12px; align-items: center; padding: 10px; margin-bottom: 9px;
+    border-radius: 12px; border: 1px dashed rgba(255,255,255,.18);
+    background:
+      linear-gradient(45deg, rgba(255,255,255,.035) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.035) 75%) 0 0/14px 14px,
+      linear-gradient(45deg, rgba(255,255,255,.035) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.035) 75%) 7px 7px/14px 14px,
+      rgba(0,0,0,.18);
+    transition: border-color .2s, background-color .2s;
+  }
+  .drop.hot { border-color: var(--accent-2); background-color: rgba(53,224,208,.08); }
+  .drop img { width: 54px; height: 54px; object-fit: contain; border-radius: 8px; background: rgba(0,0,0,.25); }
+  .drop img[data-empty] { opacity: .25; }
+  .drop img:not([src]) { visibility: hidden; }
+  .drop .dz strong { display: block; font-size: 12.5px; font-weight: 600; }
+  .drop .dz span { font-size: 11px; color: var(--dim); }
+  .drop button.link { color: var(--accent-2); font-size: 11.5px; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
+
+  /* segmented control */
+  .seg { display: grid; grid-auto-flow: column; gap: 4px; padding: 4px; border-radius: 11px;
+         background: rgba(0,0,0,.28); border: 1px solid var(--line); }
+  .seg button {
+    padding: 8px 0; border-radius: 8px; font-size: 11.5px; font-weight: 600; color: var(--muted);
+    transition: background .18s, color .18s, box-shadow .18s;
+  }
+  .seg button:hover { color: var(--text); background: rgba(255,255,255,.05); }
+  .seg button.on {
+    color: #0c0d15; background: linear-gradient(135deg, var(--accent-2), #7ce8dd);
+    box-shadow: 0 4px 14px rgba(53,224,208,.25);
+  }
+  .seg button small { display: block; font-size: 9px; font-weight: 500; opacity: .7; letter-spacing: .04em; }
+
+  .row { display: flex; gap: 8px; margin-top: 9px; }
+  .row > * { flex: 1; min-width: 0; }
+  .mini { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); margin-bottom: 3px; display: block; }
+
+  /* switches */
+  .switches { display: grid; gap: 2px; margin-top: 4px; }
+  .sw { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 2px; cursor: pointer; }
+  .sw span { font-size: 12px; color: #c6cadb; }
+  .sw input { appearance: none; width: 32px; height: 18px; border-radius: 99px; background: rgba(255,255,255,.12);
+              position: relative; cursor: pointer; transition: background .2s; flex: 0 0 auto; }
+  .sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+                     background: #c8ccdb; transition: transform .2s, background .2s; }
+  .sw input:checked { background: rgba(139,123,255,.85); }
+  .sw input:checked::after { transform: translateX(14px); background: white; }
+
+  details.adv { border-radius: 14px; border: 1px solid var(--line); margin-bottom: 10px;
+                background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01)); }
+  details.adv > summary { list-style: none; cursor: pointer; padding: 13px 14px; font-size: 11px;
+                          letter-spacing: .09em; text-transform: uppercase; color: #b9bfd4; font-weight: 650;
+                          display: flex; justify-content: space-between; align-items: center; }
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary::after { content: "+"; color: var(--dim); font-size: 15px; font-weight: 400; }
+  details.adv[open] > summary::after { content: "−"; }
+  details.adv .body { padding: 0 14px 14px; }
+  details.adv .body .row:first-child { margin-top: 0; }
+
+  .chapter-tools { display: flex; gap: 10px; margin-top: 8px; }
+  .chapter-tools .link { font-size: 11px; }
+  .chapter-list { display: flex; flex-direction: column; gap: 1px; max-height: 152px; overflow-y: auto; margin-top: 6px; }
+  .chapter-list .ch { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 7px;
+                      font-size: 12px; color: var(--muted); cursor: pointer; }
+  .chapter-list .ch:hover { background: rgba(255,255,255,.05); color: var(--text); }
+  .chapter-list .ch.on { background: rgba(139,123,255,.14); color: var(--text); }
+  .chapter-list .ch input { accent-color: #8b7bff; }
+  .chapter-list .ch .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chapter-list .ch .ct { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  html[data-theme="light"] .chapter-list .ch:hover { background: rgba(24,28,45,.05); }
+  html[data-theme="light"] .chapter-list .ch.on { background: rgba(139,123,255,.16); }
+
+  .side-foot {
+    padding: 14px 16px 16px; border-top: 1px solid var(--line);
+    background: rgba(8, 10, 16, .55); display: grid; gap: 10px;
+  }
+  .counts { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; color: var(--muted); }
+  .counts b { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .counts .dot { color: var(--dim); }
+
+  .primary {
+    position: relative; width: 100%; padding: 13px 16px; border-radius: 12px; overflow: hidden;
+    font-weight: 650; letter-spacing: .01em; color: #080a12;
+    background: linear-gradient(120deg, var(--accent-2), #8b7bff 52%, #ff8fb1);
+    background-size: 200% 100%;
+    box-shadow: 0 10px 28px rgba(139,123,255,.32), inset 0 1px 0 rgba(255,255,255,.4);
+    transition: transform .14s, box-shadow .2s, filter .2s;
+  }
+  .primary:hover { transform: translateY(-1px); box-shadow: 0 14px 34px rgba(139,123,255,.45); background-position: 100% 0; }
+  .primary:active { transform: translateY(0); }
+  .primary:disabled { filter: grayscale(.6) brightness(.7); cursor: not-allowed; transform: none; box-shadow: none; }
+  .primary small { display: block; font-weight: 500; font-size: 10.5px; opacity: .72; letter-spacing: .05em; }
+
+  .ghost {
+    padding: 10px 14px; border-radius: 11px; border: 1px solid var(--line-strong);
+    background: rgba(255,255,255,.04); font-size: 12px; color: #d3d7e6;
+    transition: background .18s, border-color .18s;
+  }
+  .ghost:hover { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.22); }
+  .ghost.danger:hover { background: rgba(255,107,129,.12); border-color: rgba(255,107,129,.5); color: #ffd4da; }
+
+  /* ------------------------------------------------------------------ stage */
+  .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 18px 14px; gap: 12px; }
+  .topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .crumb {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden;
+  }
+  .crumb .path { overflow: hidden; text-overflow: ellipsis; color: #cbd0e2; direction: rtl; text-align: left; }
+  .badge { flex: 0 0 auto; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 8px;
+           border-radius: 99px; border: 1px solid rgba(94,230,168,.4); color: var(--ok); background: rgba(94,230,168,.08); }
+  .modes { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: rgba(255,255,255,.05);
+           border: 1px solid var(--line); }
+  .modes button { padding: 6px 11px; border-radius: 7px; font-size: 11.5px; color: var(--muted); }
+  .modes button.on { background: rgba(255,255,255,.12); color: var(--text); }
+  .topbar .ghost { padding: 8px 13px; }
+
+  .viewer {
+    position: relative; flex: 1; min-height: 0; border-radius: 18px; overflow: hidden;
+    border: 1px solid var(--line);
+    background:
+      linear-gradient(45deg, rgba(255,255,255,.018) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.018) 75%) 0 0/22px 22px,
+      linear-gradient(45deg, rgba(255,255,255,.018) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.018) 75%) 11px 11px/22px 22px,
+      #0a0c13;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 20px 50px rgba(0,0,0,.35);
+  }
+  .viewport { position: absolute; inset: 0; overflow: auto; }
+  .viewer-inner { min-width: 100%; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 26px; }
+  .canvas { position: relative; flex: 0 0 auto; }
+  .compare { position: absolute; inset: 0; --x: 50%; touch-action: none; }
+  .compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+  #imgAfter { z-index: 1; }
+  #imgBefore { z-index: 2; clip-path: inset(0 calc(100% - var(--x)) 0 0); }
+  .split-line { position: absolute; top: 0; bottom: 0; left: var(--x); width: 1px; z-index: 3;
+                background: linear-gradient(180deg, transparent, rgba(255,255,255,.75) 12%, rgba(255,255,255,.75) 88%, transparent); }
+  .split-line::before { content: ""; position: absolute; inset: 0 -18px; cursor: ew-resize; }
+  .knob {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(16, 18, 28, .9); border: 1px solid rgba(255,255,255,.35);
+    box-shadow: 0 6px 18px rgba(0,0,0,.5); color: white; font-size: 12px;
+    cursor: ew-resize; backdrop-filter: blur(6px);
+  }
+  .tag { position: absolute; z-index: 4; top: 12px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+         padding: 4px 8px; border-radius: 6px; background: rgba(8,10,16,.7); color: #b9bfd4; border: 1px solid var(--line-strong); pointer-events: none; }
+  .tag.before { left: 12px; } .tag.after { right: 12px; color: var(--accent-2); border-color: rgba(53,224,208,.35); }
+
+  /* watermark placement box */
+  .wm-box {
+    position: absolute; z-index: 6; display: none; border: 1px dashed rgba(53,224,208,.9);
+    background: rgba(53,224,208,.06); box-shadow: 0 0 0 1px rgba(4,6,11,.35), inset 0 0 0 1px rgba(255,255,255,.08);
+    touch-action: none; cursor: default;
+  }
+  .wm-box.on { display: block; }
+  .wm-box.custom { cursor: move; }
+  .wm-box .ghostwm { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill;
+                     opacity: .26; pointer-events: none; display: none; }
+  .wm-box.has-ghost .ghostwm { display: block; }
+  .wm-box .hnd { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; border-radius: 2px;
+                 background: var(--accent-2); border: 1px solid rgba(4,6,11,.75); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .wm-box .hnd::after { content: ""; position: absolute; inset: -6px; }
+  .wm-box .hnd.nw { left: 0; top: 0; cursor: nwse-resize; }
+  .wm-box .hnd.ne { left: 100%; top: 0; cursor: nesw-resize; }
+  .wm-box .hnd.sw { left: 0; top: 100%; cursor: nesw-resize; }
+  .wm-box .hnd.se { left: 100%; top: 100%; cursor: nwse-resize; }
+  .wm-box .hnd.n { left: 50%; top: 0; cursor: ns-resize; }
+  .wm-box .hnd.s { left: 50%; top: 100%; cursor: ns-resize; }
+  .wm-box .hnd.w { left: 0; top: 50%; cursor: ew-resize; }
+  .wm-box .hnd.e { left: 100%; top: 50%; cursor: ew-resize; }
+  .wm-box .wmlabel { position: absolute; left: -1px; top: -21px; padding: 2px 7px; border-radius: 5px 5px 5px 0;
+                     font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+                     color: #06211e; background: var(--accent-2); pointer-events: none; }
+  .wm-box.custom .wmlabel { color: #080a12; }
+
+  /* zoom + maximize */
+  .zoomctl { position: absolute; right: 12px; bottom: 12px; z-index: 8; display: flex; align-items: center; gap: 2px;
+             padding: 3px; border-radius: 10px; border: 1px solid var(--line-strong);
+             background: rgba(10,12,19,.78); backdrop-filter: blur(8px); box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+  .zoomctl button { padding: 5px 8px; border-radius: 7px; font-size: 12px; color: #cbd0e2; min-width: 28px; }
+  .zoomctl button:hover { background: rgba(255,255,255,.1); }
+  .zoomctl .zl { min-width: 46px; text-align: center; font-size: 11px; color: #cbd0e2; font-variant-numeric: tabular-nums; }
+  .zoomctl button.on { background: rgba(255,255,255,.14); }
+  .topbar .ghost.on { background: rgba(139,123,255,.2); border-color: rgba(139,123,255,.55); }
+  body.max .side { display: none; }
+  body.max .app { grid-template-columns: 1fr; }
+  body.max .filmstrip, body.max .activity { display: none; }
+  body.max .stage { padding: 8px; }
+
+  [hidden] { display: none !important; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 30px; z-index: 5;
+           pointer-events: none; }
+  .empty button { pointer-events: auto; }
+  .empty .in { max-width: 380px; display: grid; gap: 10px; justify-items: center; color: var(--muted); }
+  .empty .glow { width: 62px; height: 62px; border-radius: 20px; display: grid; place-items: center; color: var(--text);
+                 font-size: 24px;
+                 background: radial-gradient(circle at 30% 20%, rgba(139,123,255,.35), rgba(53,224,208,.1));
+                 border: 1px solid rgba(139,123,255,.35); box-shadow: 0 0 40px rgba(139,123,255,.25); }
+  .empty .glow svg { width: 26px; height: 26px; }
+  .empty h3 { color: var(--text); font-size: 15px; font-weight: 600; }
+  .empty p { font-size: 12px; }
+
+  .loading { position: absolute; inset: 0; z-index: 6; display: none; place-items: center; background: rgba(6,8,14,.62); backdrop-filter: blur(4px); }
+  .loading.on { display: grid; }
+  .spinner { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,.12); border-top-color: var(--accent-2); animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading .txt { margin-top: 12px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  .filmstrip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; min-height: 72px; align-items: center; }
+  .thumb { position: relative; flex: 0 0 auto; height: 64px; border-radius: 8px; overflow: hidden;
+           border: 1px solid var(--line); background: #0a0c13; transition: border-color .15s, transform .15s; }
+  .thumb img { height: 100%; width: auto; display: block; opacity: .82; object-fit: cover; }
+  .thumb::after { content: attr(data-page); position: absolute; inset: 0; display: flex;
+                  align-items: center; justify-content: center; font-size: 15px; font-weight: 600;
+                  color: #fff; background: rgba(6,8,16,.62); opacity: 0;
+                  transition: opacity .12s ease; pointer-events: none; }
+  .thumb[data-page=""]::after { display: none; }
+  .thumb:hover::after, .thumb:focus-visible::after { opacity: 1; }
+  .thumb:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.25); }
+  .thumb.on { border-color: var(--accent-2); box-shadow: 0 0 0 2px rgba(53,224,208,.25); }
+  .thumb.on img { opacity: 1; }
+  .filmstrip .note { font-size: 11.5px; color: var(--dim); padding: 0 6px; }
+
+  .activity {
+    border: 1px solid var(--line); border-radius: 14px; overflow: hidden; flex: 0 0 auto;
+    background: rgba(10, 12, 19, .72); backdrop-filter: blur(10px);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .act-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: 0 0 auto; }
+  .status-dot.running { background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); animation: pulse 1.3s infinite; }
+  .status-dot.done { background: var(--ok); }
+  .status-dot.failed { background: var(--danger); }
+  .status-dot.cancelled { background: var(--warn); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .act-title { font-size: 11.5px; color: #c3c8dc; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .act-head .mini-pill { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .act-head button { font-size: 11px; color: var(--muted); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line-strong); }
+  .act-head button:hover { color: var(--text); background: rgba(255,255,255,.06); }
+  .bar { height: 2px; background: rgba(255,255,255,.06); }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s ease; }
+  .log { overflow-y: auto; padding: 5px 12px 6px; font: 11.5px/1.65 var(--mono); color: #a9b0c7;
+         height: calc(4 * 1.65 * 11.5px + 12px); min-height: 0; }
+  .log .ln { display: flex; gap: 9px; white-space: pre-wrap; word-break: break-word; }
+  .log .t { color: #4d5266; flex: 0 0 auto; }
+  .log .ok { color: var(--ok); } .log .warn { color: var(--warn); }
+  .log .error { color: var(--danger); } .log .chapter { color: #bcb2ff; }
+  .log .info { color: #a9b0c7; }
+  .log .empty-log { color: #4d5266; }
+
+  /* ------------------------------------------------------------------ modal */
+  .overlay { position: fixed; inset: 0; z-index: 30; display: none; place-items: center;
+             background: rgba(4,6,11,.62); backdrop-filter: blur(6px); padding: 24px; }
+  .overlay.on { display: grid; }
+  .modal {
+    width: min(720px, 100%); max-height: min(640px, 86vh); display: flex; flex-direction: column;
+    border-radius: 18px; border: 1px solid var(--line-strong); overflow: hidden;
+    background: linear-gradient(180deg, #151a27, #0d1018);
+    box-shadow: 0 30px 80px rgba(0,0,0,.6);
+  }
+  .modal-head { padding: 16px 18px 12px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  .modal-head h2 { font-size: 14px; font-weight: 650; flex: 1; }
+  .modal-head .ghost { padding: 7px 10px; }
+  .modal-body { padding: 14px 18px 6px; display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
+  .modal-foot { padding: 12px 18px 16px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); }
+  .browser-path { display: flex; gap: 7px; }
+  .browser-list { flex: 1; min-height: 220px; overflow-y: auto; border: 1px solid var(--line);
+                  border-radius: 12px; background: rgba(0,0,0,.2); padding: 5px; }
+  .brow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; color: #c8cddf; }
+  .brow:hover { background: rgba(139,123,255,.14); }
+  .brow .ico { color: var(--accent); width: 16px; text-align: center; flex: 0 0 auto; }
+  .brow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .brow .ct { font-size: 10.5px; color: var(--dim); flex: 0 0 auto; }
+  .brow.leaf .ico { color: var(--accent-2); opacity: .7; }
+  .modal-foot .primary { width: auto; padding: 10px 18px; }
+
+  /* ------------------------------------------------------------- scan grid */
+  .scan-modal { width: min(1120px, 96vw); max-height: 90vh; }
+  .scan-head-right { display: flex; align-items: center; gap: 8px; }
+  .scan-summary { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scan-summary b { color: var(--warn); }
+  .scan-status { display: flex; align-items: center; gap: 10px; padding: 9px 18px; border-bottom: 1px solid var(--line); }
+  .scan-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px 18px; background: rgba(0,0,0,.16); }
+  .scan-body > .note { color: var(--dim); font-size: 12px; text-align: center; padding: 40px 10px; }
+  .scan-chapter { margin-bottom: 18px; }
+  .scan-chapter h4 { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; color: #cbd0e2;
+                     margin-bottom: 8px; position: sticky; top: -14px; padding: 6px 0; background: rgba(13,16,24,.96); z-index: 2; }
+  .scan-chapter h4 .ct { font-size: 10.5px; font-weight: 500; color: var(--dim); }
+  .scan-chapter h4 .ct.flagged { color: var(--warn); }
+  .scan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 9px; }
+  .tile { position: relative; padding: 0; border-radius: 10px; overflow: hidden; text-align: left;
+          border: 1px solid var(--line); background: #0a0c13; transition: transform .14s, border-color .14s; }
+  .tile:hover { transform: translateY(-2px); border-color: var(--accent-2); }
+  .tile img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; opacity: .86; background: #06080d; }
+  .tile .nm { display: block; padding: 4px 7px 5px; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .score { position: absolute; top: 5px; right: 5px; padding: 2px 6px; border-radius: 99px; font-size: 9.5px;
+                 font-variant-numeric: tabular-nums; background: rgba(6,8,14,.85); border: 1px solid var(--line-strong); color: var(--muted); }
+  .tile.ok .score { color: var(--ok); border-color: rgba(94,230,168,.35); }
+  .tile.bad { border-color: rgba(255,196,107,.5); }
+  .tile.bad .score { color: var(--warn); border-color: rgba(255,196,107,.45); }
+  .tile.bad img { opacity: 1; }
+  .tile.hide, .scan-chapter.hide { display: none; }
+
+  .toast-wrap { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: grid; gap: 8px; justify-items: end; }
+  .toast { max-width: 420px; padding: 10px 14px; border-radius: 11px; font-size: 12px;
+           border: 1px solid rgba(255,107,129,.4); background: rgba(40, 14, 22, .94);
+           color: #ffd9df; box-shadow: var(--shadow); animation: pop .18s ease; }
+  .toast.good { border-color: rgba(94,230,168,.4); background: rgba(12, 32, 24, .94); color: #d3ffe9; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+
+  /* ------------------------------------------------------------- light theme */
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #eef0f6;
+    --bg-2: #ffffff;
+    --panel: rgba(255, 255, 255, .9);
+    --panel-solid: #ffffff;
+    --line: rgba(24, 28, 45, .09);
+    --line-strong: rgba(24, 28, 45, .17);
+    --text: #171a26;
+    --muted: #5a6173;
+    --dim: #858b9e;
+    --accent: #6552f5;
+    --accent-2: #0aa79b;
+    --danger: #d92d49;
+    --warn: #a86d05;
+    --ok: #13855a;
+    --field-bg: #ffffff;
+    --shadow: 0 18px 50px rgba(20, 24, 40, .12);
+  }
+  html[data-theme="light"] body {
+    background:
+      radial-gradient(1200px 700px at 8% -10%, rgba(139,123,255,.16), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(53,224,208,.1), transparent 55%),
+      var(--bg);
+  }
+  html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(30,35,55,.16); background-clip: padding-box; }
+  html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(30,35,55,.26); background-clip: padding-box; }
+  html[data-theme="light"] .side { background: linear-gradient(180deg, rgba(255,255,255,.65), transparent 30%), var(--panel); }
+  html[data-theme="light"] .card input[type=text],
+  html[data-theme="light"] .card input[type=number],
+  html[data-theme="light"] .card select,
+  html[data-theme="light"] .browser-path input { background: #fff; }
+  html[data-theme="light"] .card input::placeholder { color: #9aa0b3; }
+  html[data-theme="light"] .drop {
+    background:
+      linear-gradient(45deg, rgba(24,28,45,.03) 25%, transparent 25%, transparent 75%, rgba(24,28,45,.03) 75%) 0 0/14px 14px,
+      linear-gradient(45deg, rgba(24,28,45,.03) 25%, transparent 25%, transparent 75%, rgba(24,28,45,.03) 75%) 7px 7px/14px 14px,
+      rgba(24,28,45,.03);
+  }
+  html[data-theme="light"] .drop img { background: rgba(24,28,45,.06); }
+  html[data-theme="light"] .seg,
+  html[data-theme="light"] .modes,
+  html[data-theme="light"] .browser-list { background: rgba(24,28,45,.05); }
+  html[data-theme="light"] .seg button:hover { background: rgba(24,28,45,.06); }
+  html[data-theme="light"] .modes button.on { background: rgba(24,28,45,.12); }
+  html[data-theme="light"] .ghost,
+  html[data-theme="light"] .icon-btn { background: rgba(24,28,45,.045); color: #2c3244; }
+  html[data-theme="light"] .ghost:hover,
+  html[data-theme="light"] .icon-btn:hover { background: rgba(24,28,45,.09); border-color: rgba(24,28,45,.22); }
+  html[data-theme="light"] .side-foot { background: rgba(255,255,255,.6); }
+  html[data-theme="light"] .viewer {
+    background:
+      linear-gradient(45deg, rgba(24,28,45,.025) 25%, transparent 25%, transparent 75%, rgba(24,28,45,.025) 75%) 0 0/22px 22px,
+      linear-gradient(45deg, rgba(24,28,45,.025) 25%, transparent 25%, transparent 75%, rgba(24,28,45,.025) 75%) 11px 11px/22px 22px,
+      #e8ebf2;
+  }
+  html[data-theme="light"] .thumb,
+  html[data-theme="light"] .tile,
+  html[data-theme="light"] .tile img { background: #e8ebf2; }
+  html[data-theme="light"] .thumb:hover { border-color: rgba(24,28,45,.28); }
+  html[data-theme="light"] .activity { background: rgba(255,255,255,.78); }
+  html[data-theme="light"] .bar { background: rgba(24,28,45,.08); }
+  html[data-theme="light"] .log { color: #3f4659; }
+  html[data-theme="light"] .log .info { color: #3f4659; }
+  html[data-theme="light"] .log .chapter { color: var(--accent); }
+  html[data-theme="light"] .log .t,
+  html[data-theme="light"] .log .empty-log { color: #9aa0b3; }
+  html[data-theme="light"] .modal { background: linear-gradient(180deg, #ffffff, #f4f5fa); }
+  html[data-theme="light"] .overlay { background: rgba(30, 34, 50, .35); }
+  html[data-theme="light"] .brow { color: #2c3244; }
+  html[data-theme="light"] .scan-body { background: rgba(24,28,45,.035); }
+  html[data-theme="light"] .scan-chapter h4 { background: #f7f8fc; color: #2c3244; }
+  html[data-theme="light"] .tile .score,
+  html[data-theme="light"] .tag { background: rgba(255,255,255,.9); color: #3a4053; }
+  html[data-theme="light"] .split-line { background: linear-gradient(180deg, transparent, rgba(20,24,40,.55) 12%, rgba(20,24,40,.55) 88%, transparent); }
+  html[data-theme="light"] .knob { background: rgba(255,255,255,.94); color: #1a1d28; border-color: rgba(24,28,45,.3); box-shadow: 0 6px 18px rgba(20,24,40,.22); }
+  html[data-theme="light"] .loading { background: rgba(240,242,248,.72); }
+  html[data-theme="light"] .zoomctl { background: rgba(255,255,255,.9); }
+  html[data-theme="light"] .zoomctl button, html[data-theme="light"] .zoomctl .zl { color: #3a4053; }
+  html[data-theme="light"] .zoomctl button:hover { background: rgba(24,28,45,.07); }
+  html[data-theme="light"] .zoomctl button.on { background: rgba(24,28,45,.11); }
+  html[data-theme="light"] .wm-box .wmlabel { color: #062522; }
+  html[data-theme="light"] .sw span { color: #2c3244; }
+  html[data-theme="light"] .sw input { background: rgba(24,28,45,.18); }
+  html[data-theme="light"] .sw input:checked { background: rgba(109,92,231,.92); }
+  html[data-theme="light"] .sw input::after { background: #fff; }
+  html[data-theme="light"] .lbl b,
+  html[data-theme="light"] details.adv > summary,
+  html[data-theme="light"] .crumb .path,
+  html[data-theme="light"] .act-title { color: #3a4053; }
+  html[data-theme="light"] .primary:disabled { filter: grayscale(.5) opacity(.55); }
+
+  .chapter-list .ch .pg-btn {
+    flex: 0 0 auto; padding: 2px 7px; border-radius: 6px; font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--line-strong); background: rgba(255,255,255,.04);
+    color: var(--muted); transition: background .15s, border-color .15s, color .15s;
+  }
+  .chapter-list .ch .pg-btn:hover { background: rgba(139,123,255,.2); border-color: rgba(139,123,255,.5); color: var(--text); }
+  .chapter-list .ch .pg-btn.partial {
+    background: rgba(53,224,208,.14); border-color: rgba(53,224,208,.55); color: var(--accent-2); font-weight: 600;
+  }
+
+  .ps-modal { width: min(1020px, 95vw); height: min(880px, 92vh); max-height: 92vh; }
+  .ps-nav { display: flex; align-items: center; gap: 6px; }
+  .ps-nav .ghost { padding: 6px 10px; }
+  .ps-nav select {
+    min-width: 185px; max-width: 290px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: var(--field-bg); color: var(--text); font-size: 12px;
+  }
+  .ps-toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; flex: 0 0 auto; }
+  .ps-toolbar .ghost { padding: 5px 10px; font-size: 11.5px; }
+  .ps-toolbar .ps-hint { margin-left: auto; font-size: 11px; color: var(--dim); }
+  #pageSelectGrid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 310px;
+    gap: 12px;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, .24);
+    align-content: start;
+  }
+  .ps-row {
+    position: relative;
+    height: 310px;
+    min-height: 310px;
+    display: flex;
+    flex-direction: column;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0a0c13;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .14s, box-shadow .14s, transform .12s;
+  }
+  .ps-row:hover { border-color: rgba(255,255,255,.32); transform: translateY(-2px); }
+  .ps-row.on { border-color: var(--accent-2); box-shadow: 0 0 0 2px rgba(53,224,208,.35); }
+  .ps-imgwrap {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    background: #06080d;
+    overflow: hidden;
+  }
+  .ps-imgwrap::after {
+    content: attr(data-page);
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(6, 8, 16, .58);
+    opacity: 0;
+    transition: opacity .12s ease;
+    pointer-events: none;
+  }
+  .ps-row:hover .ps-imgwrap::after { opacity: 1; }
+  .ps-row .ps-thumb {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    border-radius: 4px;
+    opacity: .88;
+  }
+  .ps-row.on .ps-thumb { opacity: 1; }
+  .ps-row .ps-num {
+    position: absolute; top: 8px; left: 8px; z-index: 2;
+    padding: 2px 8px; border-radius: 7px;
+    font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+    background: rgba(8, 10, 18, .86); color: #eef0f8;
+    border: 1px solid rgba(255,255,255,.18);
+  }
+  .ps-row.on .ps-num { background: var(--accent-2); color: #061b19; border-color: transparent; }
+  .ps-row .ps-chk {
+    position: absolute; top: 8px; right: 8px; z-index: 2;
+    width: 20px; height: 20px; accent-color: var(--accent-2);
+    cursor: pointer; margin: 0;
+  }
+  .ps-row .ps-meta {
+    flex: 0 0 auto;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    background: rgba(255,255,255,.025);
+    min-width: 0;
+  }
+  .ps-row .ps-meta b {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .ps-row .ps-meta span {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: right;
+    font-size: 10.5px;
+    color: var(--dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ps-row.on .ps-meta b { color: var(--accent-2); }
+  .ps-foot {
+    flex: 0 0 auto;
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 12px 18px 16px; border-top: 1px solid var(--line);
+  }
+  .ps-foot-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .ps-foot .primary { width: auto; flex: 0 0 auto; padding: 10px 18px; white-space: nowrap; }
+  .ps-foot .ghost { flex: 0 0 auto; white-space: nowrap; }
+  html[data-theme="light"] #pageSelectGrid { background: rgba(24,28,45,.04); }
+  html[data-theme="light"] .ps-row, html[data-theme="light"] .ps-imgwrap { background: #e8ebf2; }
+  html[data-theme="light"] .ps-row .ps-num { background: rgba(255,255,255,.92); color: #171a26; border-color: rgba(24,28,45,.16); }
+  html[data-theme="light"] .ps-row.on .ps-num { background: var(--accent-2); color: #fff; }
+  html[data-theme="light"] .ps-row .ps-meta { background: #f6f7fb; }
+
+  @media (max-width: 1080px) {
+    .app { grid-template-columns: 330px 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.7" y="1.7" width="16.6" height="16.6" rx="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 1.7v16.6" stroke="currentColor" stroke-width="1.7"/><path d="M10 1.7h6.6a4 4 0 0 1 4 4v8.6a4 4 0 0 1-4 4H10z" fill="currentColor" opacity=".5"/></svg></div>
+      <div>
+        <h1>UNWM <em>studio</em></h1>
+        <p>translucent watermark remover</p>
+      </div>
+    </div>
+
+    <div class="scroll">
+      <section class="card">
+        <div class="lbl"><b>Source folder</b><span id="scanLabel"></span></div>
+        <div class="field">
+          <input type="text" id="rootPath" placeholder="D:\manga\Series\Chapter 12" spellcheck="false" autocomplete="off">
+          <button class="icon-btn" id="browseBtn" title="Browse folders">⋯</button>
+        </div>
+        <div class="hint" id="rootHint">Chapters inside are processed in place — names and extensions kept.</div>
+      </section>
+
+      <section class="card" id="chapterCard" hidden>
+        <div class="lbl"><b>Chapters</b><span id="chapterSelLabel"></span></div>
+        <div class="chapter-tools">
+          <button class="link" id="chAll">select all</button>
+          <button class="link" id="chNone">clear</button>
+          <button class="link" id="chClearPages" hidden style="margin-left:auto;color:var(--accent-2)">reset page picks</button>
+        </div>
+        <div class="chapter-list" id="chapterList"></div>
+        <div class="hint">Click a name to preview it. One run processes every checked chapter with this watermark.</div>
+      </section>
+
+      <section class="card">
+        <div class="lbl"><b>Watermark</b><span>RGBA PNG</span></div>
+        <div class="drop" id="wmDrop">
+          <img id="wmThumb" data-empty alt="">
+          <div class="dz">
+            <strong>Drop watermark PNG</strong>
+            <span>or <button class="link" id="wmPick">choose a file</button></span>
+          </div>
+          <input type="file" id="wmFile" accept="image/png" hidden>
+        </div>
+        <div class="field">
+          <input type="text" id="wmPath" placeholder="path to wm.png" spellcheck="false" autocomplete="off">
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="lbl"><b>Position</b><span id="posNote">corner + margin</span></div>
+        <div class="seg" id="cornerSeg">
+          <button data-corner="tl" title="Top left">TL</button>
+          <button data-corner="tr" title="Top right">TR</button>
+          <button data-corner="bl" title="Bottom left">BL</button>
+          <button data-corner="br" title="Bottom right">BR</button>
+          <button data-corner="auto" title="Search every page">AUTO</button>
+          <button data-corner="custom" title="Drag the watermark freely on the page">✥</button>
+        </div>
+        <div class="row" id="marginRow">
+          <div><span class="mini">Margin X</span><input type="number" id="marginX" value="0" step="1"></div>
+          <div><span class="mini">Margin Y</span><input type="number" id="marginY" value="17" step="1"></div>
+        </div>
+        <div class="row">
+          <div><span class="mini">Width %</span><input type="number" id="sizeW" value="14" min="1" max="100" step="0.5" title="Watermark width as a percentage of the page width"></div>
+          <div><span class="mini">Height %</span><input type="number" id="sizeH" placeholder="auto" min="1" max="100" step="0.5" title="Watermark height as a percentage of the page height"></div>
+        </div>
+        <div class="row" id="posRow">
+          <div><span class="mini">X %</span><input type="number" id="posX" value="0" min="0" max="100" step="0.1" title="Left edge of the watermark as a percentage of the page width"></div>
+          <div><span class="mini">Y %</span><input type="number" id="posY" value="0" min="0" max="100" step="0.1" title="Top edge of the watermark as a percentage of the page height"></div>
+        </div>
+        <div class="hint" id="sizeHint">Drag handles to resize · Ctrl keeps the shape · drag inside to move.</div>
+      </section>
+
+      <section class="card">
+        <div class="lbl"><b>Fit strength</b><span id="gainLabel">1.00×</span></div>
+        <div class="field" style="gap:12px">
+          <input type="range" id="gain" min="0.5" max="1.6" step="0.01" value="1" style="width:100%">
+        </div>
+        <div class="hint" id="gainHint">Opacity multiplier. Raise only if a ghost outline stays behind.</div>
+      </section>
+
+      <details class="adv">
+        <summary>Advanced</summary>
+        <div class="body">
+          <div class="row">
+            <div><span class="mini">Scale ref (px)</span><input type="number" id="scaleRef" placeholder="auto" step="1" title="Page width at which the watermark PNG is 1:1. Overrides Width % for AUTO detection; ignored when a box/corner is placed."></div>
+            <div><span class="mini">Search ±px</span><input type="number" id="search" value="2" min="0" step="1" title="How far the fit may shift the watermark to align. Only used by AUTO."></div>
+          </div>
+          <div class="row">
+            <div><span class="mini">Accept score</span><input type="number" id="accept" value="1.25" step="0.05" min="0.1" title="Maximum fit score to accept. Lower = stricter, higher = processes more pages."></div>
+            <div><span class="mini">Max copies</span><input type="number" id="maxInst" value="30" min="1" step="1" title="Maximum watermark copies removed from one page."></div>
+          </div>
+          <div class="switches">
+            <label class="sw" title="Clean leftover faint edges after removal"><span>Ghost cleanup</span><input type="checkbox" id="optGhost" checked></label>
+            <label class="sw" title="Smooth the removal edge into the artwork"><span>Edge polishing</span><input type="checkbox" id="optPolish" checked></label>
+            <label class="sw" title="Let AUTO refine the watermark size per page instead of using the box size"><span>Per-page scale fit</span><input type="checkbox" id="optScaleFit" checked></label>
+            <label class="sw" title="Fit only the strongest candidates (faster, fewer false positives)"><span>Fast pass (fewer candidates)</span><input type="checkbox" id="optFast" checked></label>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="side-foot">
+      <div class="counts">
+        <b id="pageCount">0</b> pages <span class="dot">·</span>
+        <b id="chapterCount">0</b> chapters
+        <span class="dot">·</span>
+        <label style="display:flex;gap:6px;align-items:center;cursor:pointer;margin-left:auto">
+          <input type="checkbox" id="keepBackup" style="accent-color:#8b7bff"> backups
+        </label>
+      </div>
+      <button class="primary" id="runBtn">Remove watermarks in place<small>staged + rollback · originals overwritten</small></button>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="topbar">
+      <div class="crumb">
+        <span id="crumbName">No folder selected</span>
+        <div class="badge">in-place bulk</div>
+      </div>
+      <div class="modes" id="modeSeg">
+        <button data-mode="split" class="on">Split</button>
+        <button data-mode="before">Before</button>
+        <button data-mode="after">After</button>
+      </div>
+      <div class="modes" id="themeSeg" title="Theme">
+        <button data-theme="dark" title="Dark mode" aria-label="Dark mode">☾</button>
+        <button data-theme="light" title="Light mode" aria-label="Light mode">☀</button>
+      </div>
+      <button class="ghost" id="scanBtn" title="Fit the watermark on every page without writing files">▦ Scan chapters</button>
+      <button class="ghost" id="pageSelectBtn" title="Choose pages to remove (not the whole chapter)">⊞ Select pages</button>
+      <button class="ghost" id="previewBtn">↻ Preview page</button>
+      <button class="ghost" id="downloadBtn" title="Download just this page">⤓ Page</button>
+      <button class="ghost" id="maxBtn" title="Maximize the page (hide panels)">⛶</button>
+    </div>
+
+    <div class="viewer" id="viewer">
+      <div class="viewport" id="viewport">
+        <div class="viewer-inner" id="viewerInner">
+          <div class="canvas" id="canvas" hidden>
+            <div class="compare" id="compare">
+              <img id="imgAfter" alt="after">
+              <img id="imgBefore" alt="before">
+              <span class="tag before" id="tagBefore">before</span>
+              <span class="tag after" id="tagAfter">after</span>
+              <div class="split-line" id="splitLine"><div class="knob">⇔</div></div>
+            </div>
+            <div class="wm-box" id="wmBox">
+              <img class="ghostwm" id="wmGhost" alt="">
+              <span class="wmlabel">watermark</span>
+              <span class="hnd nw" data-dir="nw"></span><span class="hnd ne" data-dir="ne"></span>
+              <span class="hnd sw" data-dir="sw"></span><span class="hnd se" data-dir="se"></span>
+              <span class="hnd n" data-dir="n"></span><span class="hnd s" data-dir="s"></span>
+              <span class="hnd w" data-dir="w"></span><span class="hnd e" data-dir="e"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="empty" id="emptyState">
+        <div class="in">
+          <div class="glow"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.7" y="1.7" width="16.6" height="16.6" rx="4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 1.7v16.6" stroke="currentColor" stroke-width="1.3"/><path d="M10 1.7h6.6a4 4 0 0 1 4 4v8.6a4 4 0 0 1-4 4H10z" fill="currentColor" opacity=".5"/></svg></div>
+          <h3>Pick a chapter folder to begin</h3>
+          <p>Preview any page with a draggable before/after split, then replace every page in place.</p>
+          <button class="ghost" id="emptyBrowse">Browse folders</button>
+        </div>
+      </div>
+      <div class="loading" id="loading"><div><div class="spinner" style="margin:0 auto"></div><div class="txt" id="loadingText">Fitting watermark…</div></div></div>
+      <div class="zoomctl">
+        <button id="zoomOut" title="Zoom out">−</button>
+        <span class="zl" id="zoomLabel">100%</span>
+        <button id="zoomIn" title="Zoom in">+</button>
+        <button id="zoomFit" class="on" title="Fit to the window">Fit</button>
+      </div>
+    </div>
+
+    <div class="filmstrip" id="filmstrip"><span class="note">Pages of the selected folder will appear here.</span></div>
+
+    <section class="activity">
+      <div class="act-head">
+        <span class="status-dot" id="statusDot"></span>
+        <span class="act-title" id="actTitle">Idle — nothing running</span>
+        <span class="mini-pill" id="actCount"></span>
+        <button id="cancelBtn" hidden>Cancel</button>
+        <button id="clearLog">Clear</button>
+      </div>
+      <div class="bar"><i id="progressBar"></i></div>
+      <div class="log" id="log"><div class="ln info"><span class="t">—</span><span class="empty-log">Activity appears here. Preview is safe; only the big button writes files.</span></div></div>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="browserOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Choose folder</h2>
+      <button class="ghost" id="browserClose">Esc</button>
+    </div>
+    <div class="modal-body">
+      <div class="browser-path">
+        <input type="text" id="browserPath" placeholder="Paste a path or pick a drive" spellcheck="false" style="width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line-strong);background:var(--field-bg, rgba(6,8,14,.6));outline:none">
+        <button class="icon-btn" id="browserGo" title="Open path">↵</button>
+        <button class="icon-btn" id="browserUp" title="Parent folder">↑</button>
+      </div>
+      <div class="browser-list" id="browserList"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="ghost" id="browserCancel">Cancel</button>
+      <button class="primary" id="browserUse">Use this folder</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="scanOverlay">
+  <div class="modal scan-modal">
+    <div class="modal-head">
+      <h2>Detection scan</h2>
+      <span class="scan-summary" id="scanSummary">no pages scanned yet</span>
+      <div class="scan-head-right">
+        <div class="modes" id="scanFilters">
+          <button data-filter="all" class="on">All</button>
+          <button data-filter="problems">Flagged</button>
+        </div>
+        <button class="ghost" id="scanRescan">↻ Rescan</button>
+        <button class="ghost" id="scanClose">Esc</button>
+      </div>
+    </div>
+    <div class="scan-status">
+      <span class="status-dot" id="scanDot"></span>
+      <span class="act-title" id="scanTitle">Ready — click Rescan to test every page</span>
+      <span class="mini-pill" id="scanCount"></span>
+      <button class="ghost" id="scanCancel" hidden style="padding:4px 8px;font-size:11px">Cancel</button>
+    </div>
+    <div class="bar"><i id="scanBar"></i></div>
+    <div class="scan-body" id="scanBody">
+      <div class="note">A scan fits the watermark on every page of every chapter and writes nothing.
+        Pages that fail or score worse than the accept threshold are flagged — click any tile to open that page.</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+
+<div class="overlay" id="pageSelectOverlay">
+  <div class="modal ps-modal">
+    <div class="modal-head">
+      <h2>Select pages</h2>
+      <div class="ps-nav">
+        <button class="ghost" id="pagePrev" title="Previous chapter">‹</button>
+        <select id="pageChapter"></select>
+        <button class="ghost" id="pageNext" title="Next chapter">›</button>
+        <button class="ghost" id="pageSelectClose">Esc</button>
+      </div>
+    </div>
+    <div class="modal-body" style="padding-bottom:12px">
+      <div class="ps-toolbar">
+        <button class="ghost" id="pageSelectAll">All (this ch)</button>
+        <button class="ghost" id="pageSelectNone">None (this ch)</button>
+        <button class="ghost" id="pageSelectInv">Invert</button>
+        <button class="ghost danger" id="pageSelectClearAll">Clear all chapters</button>
+        <span class="ps-hint">Shift+click for range · switch chapters freely</span>
+      </div>
+      <div id="pageSelectGrid"></div>
+    </div>
+    <div class="ps-foot">
+      <div class="ps-foot-row" style="font-size:12px;color:var(--muted)">
+        <span id="pageSelectCount">0 selected</span>
+        <label style="display:flex;gap:7px;align-items:center;cursor:pointer;color:var(--text)">
+          <input type="checkbox" id="pageSelectInPlace" checked style="accent-color:#8b7bff;width:15px;height:15px"> Replace in place
+        </label>
+      </div>
+      <div class="ps-foot-row">
+        <input type="text" id="pageSelectOutput" placeholder="output folder (used when 'Replace in place' is unchecked)" style="flex:1;min-width:160px;padding:9px 11px;border-radius:9px;border:1px solid var(--line-strong);background:var(--field-bg);color:var(--text);font-size:12px">
+        <button class="ghost" id="pageSelectDone">Done</button>
+        <button class="primary" id="pageSelectRun">Run on selected</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const state = {
+  root: '', view: '', chapters: [], chapterSel: new Set(), wm: '', image: '', images: [],
+  mode: 'split', corner: 'br', job: null, seen: 0,
+  busy: false, previewing: false, zoom: 1, imgW: 0, imgH: 0, wmW: 0, wmH: 0,
+  wfrac: 0.14, hfrac: null, customPos: null, afterSrc: '',
+  pageChapter: '', pageSel: new Map(), pageLastIdx: null, pageOutTouched: false, thumbVer: 0
+};
+let advDirty = false;   // an Advanced control changed while a preview was running
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// page_001 / page1 / page_1 / page_10 → 1, 1, 1, 10
+function pageNumber(name) {
+  const base = String(name || '').replace(/\.[^.]+$/, '');
+  const runs = base.match(/\d+/g);
+  if (!runs) return null;
+  const n = parseInt(runs[runs.length - 1], 10);
+  return Number.isFinite(n) ? n : null;
+}
+const clampNum = (v, d, lo, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const ct = res.headers.get('content-type') || '';
+  const body = ct.includes('json') ? await res.json() : await res.text();
+  if (!res.ok) throw new Error((body && body.error) || body || ('HTTP ' + res.status));
+  return body;
+}
+
+function toast(msg, good) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (good ? ' good' : '');
+  el.textContent = msg;
+  $('#toasts').append(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 4200);
+  setTimeout(() => el.remove(), 4600);
+}
+
+function log(msg, level = 'info') {
+  const box = $('#log');
+  const empty = box.querySelector('.empty-log');
+  if (empty) empty.parentElement.remove();
+  const line = document.createElement('div');
+  line.className = 'ln ' + level;
+  const stamp = new Date().toLocaleTimeString([], { hour12: false });
+  line.innerHTML = `<span class="t">${stamp}</span><span>${esc(msg)}</span>`;
+  box.append(line);
+  box.scrollTop = box.scrollHeight;
+  while (box.children.length > 900) box.firstElementChild.remove();
+}
+
+function setLoading(on, text) {
+  $('#loading').classList.toggle('on', on);
+  if (text) $('#loadingText').textContent = text;
+}
+
+/* ------------------------------------------------- watermark geometry */
+const clamp01 = v => Math.min(1, Math.max(0, v));
+
+function wmAspect() {
+  return state.wmW && state.wmH ? state.wmH / state.wmW : 1;
+}
+
+function hfracNow() {
+  if (state.hfrac != null) return state.hfrac;
+  const W = state.imgW || 1, H = state.imgH || 1;
+  return state.wfrac * (W / H) * wmAspect();
+}
+
+function rectNow() {
+  const W = state.imgW, H = state.imgH;
+  if (!W || !H) return null;
+  const w = Math.min(1, Math.max(0.005, state.wfrac));
+  const h = Math.min(1, Math.max(0.005, hfracNow()));
+  let x, y;
+  if (state.corner === 'custom') {
+    const p = state.customPos || { x: 1 - w, y: 1 - h };
+    x = p.x; y = p.y;
+  } else {
+    const mx = (parseFloat($('#marginX').value) || 0) / W;
+    const my = (parseFloat($('#marginY').value) || 0) / H;
+    x = state.corner.includes('l') ? mx : 1 - w - mx;
+    y = state.corner.includes('t') ? my : 1 - h - my;
+  }
+  x = Math.min(Math.max(0, x), Math.max(0, 1 - w));
+  y = Math.min(Math.max(0, y), Math.max(0, 1 - h));
+  return { x, y, w, h };
+}
+
+function syncSizeFields() {
+  $('#sizeW').value = +(state.wfrac * 100).toFixed(2);
+  $('#sizeH').value = +(hfracNow() * 100).toFixed(2);
+  syncPosFields();
+}
+
+function syncPosFields() {
+  const r = state.corner === 'auto' ? null : rectNow();
+  $('#posX').value = r ? +(r.x * 100).toFixed(2) : '';
+  $('#posY').value = r ? +(r.y * 100).toFixed(2) : '';
+}
+
+function drawWmBox() {
+  const box = $('#wmBox');
+  const r = state.corner === 'auto' ? null : rectNow();
+  if (!r || $('#canvas').hidden) { box.classList.remove('on'); return; }
+  box.style.left = (r.x * 100) + '%';
+  box.style.top = (r.y * 100) + '%';
+  box.style.width = (r.w * 100) + '%';
+  box.style.height = (r.h * 100) + '%';
+  box.classList.add('on');
+  box.classList.toggle('custom', state.corner === 'custom');
+  box.classList.toggle('has-ghost', state.mode !== 'after' && !!$('#wmGhost').getAttribute('src'));
+}
+
+function layoutCanvas() {
+  const canvas = $('#canvas');
+  const img = $('#imgBefore');
+  if (!img.naturalWidth || $('#emptyState').hidden === false) { canvas.hidden = true; return; }
+  const vp = $('#viewport');
+  const pad = 52; // keep edge handles clear of the viewer clip
+  const base = Math.min((vp.clientWidth - pad) / img.naturalWidth, (vp.clientHeight - pad) / img.naturalHeight);
+  const z = Math.max(0.02, base * state.zoom);
+  canvas.hidden = false;
+  canvas.style.width = Math.max(40, Math.floor(img.naturalWidth * z)) + 'px';
+  canvas.style.height = Math.max(40, Math.floor(img.naturalHeight * z)) + 'px';
+  $('#zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
+  $('#zoomFit').classList.toggle('on', Math.abs(state.zoom - 1) < 0.001);
+  drawWmBox();
+}
+
+function setZoom(z) {
+  state.zoom = Math.min(8, Math.max(0.25, z));
+  $('#zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
+  $('#zoomFit').classList.toggle('on', Math.abs(state.zoom - 1) < 0.001);
+  layoutCanvas();
+}
+
+function updatePosUI() {
+  $$('#cornerSeg button').forEach(b => b.classList.toggle('on', b.dataset.corner === state.corner));
+  const auto = state.corner === 'auto', custom = state.corner === 'custom';
+  $('#marginRow').style.display = auto || custom ? 'none' : '';
+  $('#posRow').style.display = auto ? 'none' : '';
+  $('#posNote').textContent = auto ? 'auto-detect every page'
+    : custom ? 'custom position' : 'corner + margin';
+  syncPosFields();
+  drawWmBox();
+}
+
+function resizeRect(start, dir, dx, dy, uniform) {
+  const canvas = $('#canvas');
+  const minW = 10 / Math.max(1, canvas.clientWidth);
+  const minH = 10 / Math.max(1, canvas.clientHeight);
+  let { x, y, w, h } = start;
+  if (dir === 'move') {
+    x = Math.min(Math.max(0, start.x + dx), Math.max(0, 1 - w));
+    y = Math.min(Math.max(0, start.y + dy), Math.max(0, 1 - h));
+    return { x, y, w, h };
+  }
+  const E = dir.includes('e'), Wd = dir.includes('w'), S = dir.includes('s'), N = dir.includes('n');
+  if (uniform && ((E || Wd) || (S || N))) {
+    let fw = 1, fh = 1;
+    if (E) fw = (start.w + dx) / start.w;
+    if (Wd) fw = (start.w - dx) / start.w;
+    if (S) fh = (start.h + dy) / start.h;
+    if (N) fh = (start.h - dy) / start.h;
+    const f = Math.max(0.05, (E || Wd) && (S || N) ? Math.max(fw, fh) : (E || Wd ? fw : fh));
+    w = Math.min(1, start.w * f); h = Math.min(1, start.h * f);
+    x = Wd ? start.x + start.w - w : start.x;
+    y = N ? start.y + start.h - h : start.y;
+  } else {
+    if (E) w = start.w + dx;
+    if (Wd) { w = start.w - dx; x = start.x + dx; }
+    if (S) h = start.h + dy;
+    if (N) { h = start.h - dy; y = start.y + dy; }
+    if (w < minW) { if (Wd) x = start.x + start.w - minW; w = minW; }
+    if (h < minH) { if (N) y = start.y + start.h - minH; h = minH; }
+    if (w > 1) { if (Wd) x = start.x + start.w - 1; w = 1; }
+    if (h > 1) { if (N) y = start.y + start.h - 1; h = 1; }
+  }
+  x = Math.min(Math.max(0, x), Math.max(0, 1 - w));
+  y = Math.min(Math.max(0, y), Math.max(0, 1 - h));
+  return { x, y, w, h };
+}
+
+function readOpts() {
+  const rect = state.corner === 'auto' ? null : rectNow();
+  return {
+    corner: state.corner,
+    wm_hint: state.wfrac,
+    rect: rect ? [rect.x, rect.y, rect.w, rect.h] : null,
+    margin: [clampNum($('#marginX').value, 0, -9999, 9999), clampNum($('#marginY').value, 17, -9999, 9999)],
+    scale_ref: $('#scaleRef').value.trim() ? clampNum($('#scaleRef').value, 0, 1, 100000) : null,
+    search: clampNum($('#search').value, 2, 0, 80),
+    gain: clampNum($('#gain').value, 1, 0.1, 3),
+    accept: clampNum($('#accept').value, 1.25, 0.1, 10),
+    max_instances: clampNum($('#maxInst').value, 30, 1, 200),
+    no_ghost_clean: !$('#optGhost').checked,
+    no_polish: !$('#optPolish').checked,
+    no_scale_fit: !$('#optScaleFit').checked,
+    fast: $('#optFast').checked
+  };
+}
+
+/* ------------------------------------------------------------ folder browse */
+async function loadFolder(path, opts = {}) {
+  if (!path) return;
+  let data;
+  try {
+    data = await api('/api/fs?path=' + encodeURIComponent(path));
+  } catch (err) {
+    $('#rootHint').textContent = err.message;
+    $('#rootHint').classList.add('warn');
+    toast(err.message);
+    return;
+  }
+  state.root = data.path;
+  state.view = data.path;
+  state.chapters = []; state.chapterSel = new Set();
+  state.pageChapter = ''; state.pageLastIdx = null; state.pageOutTouched = false;
+  $('#rootPath').value = data.path;
+  $('#crumbName').textContent = data.path;
+  $('#rootHint').classList.remove('warn');
+  $('#rootHint').textContent = data.images.length
+    ? `${data.images.length} page(s) in this folder${data.dirs.length ? ` · ${data.dirs.length} subfolder(s)` : ''}.`
+    : (data.dirs.length ? `${data.dirs.length} subfolder(s) — pick chapters below; every checked one is processed.` : 'No images found here.');
+
+  await scan(data.path);
+  const first = state.chapters.find(g => state.chapterSel.has(g.key));
+  const target = data.images.length ? data.path : (first ? first.path : '');
+  if (target) await loadPages(target, opts);
+  else {
+    state.images = []; state.image = '';
+    renderFilmstrip(); updateChapterUI();
+    $('#canvas').hidden = true; $('#emptyState').hidden = false;
+  }
+}
+
+/* Show one chapter's pages without moving the job root. */
+async function loadPages(folder, opts = {}) {
+  let d;
+  try {
+    d = await api('/api/fs?path=' + encodeURIComponent(folder));
+  } catch (err) { toast(err.message); return; }
+  state.view = d.path;
+  state.images = d.images || [];
+  $('#crumbName').textContent = d.path;
+  renderFilmstrip();
+  updateChapterUI();
+  if (!state.images.length) {
+    state.image = '';
+    $('#canvas').hidden = true; $('#emptyState').hidden = false;
+    return;
+  }
+  const keep = state.images.find(i => i.path === state.image) || state.images[0];
+  selectImage(keep.path, !opts.noPreview);
+}
+
+async function viewChapter(group) {
+  if (state.busy || group.path === state.view) return;
+  await loadPages(group.path);
+}
+
+async function scan(path) {
+  try {
+    const d = await api('/api/scan?path=' + encodeURIComponent(path));
+    renderChapters(d.groups || []);
+    updateChapterUI();
+    return d;
+  } catch (err) { return null; }
+}
+
+function selectedChapters() {
+  return state.chapters.filter(c => state.chapterSel.has(c.key));
+}
+
+function chapterImages(g) {
+  return g ? (g.files || g.images || g._images || []) : [];
+}
+
+function totalCustomPages() {
+  let n = 0;
+  for (const s of state.pageSel.values()) n += s.size;
+  return n;
+}
+
+function allCustomPagePaths() {
+  const out = [];
+  for (const s of state.pageSel.values()) out.push(...s);
+  return out;
+}
+
+function effectiveSelection() {
+  const chs = selectedChapters();
+  let hasPartial = false, count = 0;
+  const pages = [];
+  for (const g of chs) {
+    const custom = state.pageSel.get(g.path);
+    if (custom && custom.size > 0) {
+      hasPartial = true;
+      for (const img of chapterImages(g)) {
+        if (custom.has(img.path)) { pages.push(img.path); count += 1; }
+      }
+    } else {
+      count += g.pages;
+      for (const img of chapterImages(g)) pages.push(img.path);
+    }
+  }
+  // Picks made while browsing other folders (their chapters aren't in this root) still run.
+  const here = new Set(state.chapters.map(c => c.path));
+  for (const [folder, s] of state.pageSel) {
+    if (here.has(folder) || !s.size) continue;
+    hasPartial = true;
+    for (const p of s) { pages.push(p); count += 1; }
+  }
+  return { chs, count, hasPartial, pages: hasPartial ? pages : null };
+}
+
+function selectedPages() {
+  return effectiveSelection().count;
+}
+
+function renderChapters(groups) {
+  state.chapters = groups || [];
+  const keys = new Set(state.chapters.map(g => g.key));
+  const kept = [...state.chapterSel].filter(k => keys.has(k));
+  state.chapterSel = new Set(kept.length ? kept : keys);
+
+  const card = $('#chapterCard');
+  const list = $('#chapterList');
+  list.innerHTML = '';
+  card.hidden = state.chapters.length < 2;
+  for (const g of state.chapters) {
+    const row = document.createElement('div');
+    row.className = 'ch';
+    row.dataset.key = g.key;
+    row.dataset.path = g.path;
+    row.innerHTML = `<input type="checkbox" ${state.chapterSel.has(g.key) ? 'checked' : ''}>
+      <span class="nm" title="Preview ${esc(g.path)}">${esc(g.key === '(root)' ? 'this folder' : g.key)}</span>
+      <button type="button" class="pg-btn" title="Pick specific pages in this chapter">${g.pages} p</button>`;
+    row.querySelector('input').addEventListener('change', e => {
+      e.stopPropagation();
+      if (e.target.checked) state.chapterSel.add(g.key);
+      else state.chapterSel.delete(g.key);
+      updateChapterUI();
+    });
+    row.querySelector('.pg-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      openPageSelect(g.path);
+    });
+    row.addEventListener('click', e => {
+      if (e.target.tagName !== 'INPUT' && !e.target.closest('.pg-btn')) viewChapter(g);
+    });
+    list.append(row);
+  }
+  updateChapterUI();
+}
+
+function updateChapterUI() {
+  $$('#chapterList .ch').forEach(r => {
+    r.classList.toggle('on', r.dataset.path === state.view);
+    const g = state.chapters.find(c => c.key === r.dataset.key);
+    const btn = r.querySelector('.pg-btn');
+    if (g && btn) {
+      const s = state.pageSel.get(g.path);
+      const partial = !!(s && s.size > 0);
+      btn.classList.toggle('partial', partial);
+      btn.textContent = partial ? `${s.size}/${g.pages}` : `${g.pages} p`;
+    }
+  });
+  const total = state.chapters.length, sel = state.chapterSel.size;
+  const eff = effectiveSelection();
+  const customTot = totalCustomPages();
+  $('#chapterSelLabel').textContent = total > 1 ? `${sel}/${total} selected` : '';
+  $('#pageCount').textContent = eff.count;
+  $('#chapterCount').textContent = sel;
+  $('#scanLabel').textContent = total ? `${eff.count} pages · ${sel}/${total} chapters` : '';
+  $('#chClearPages').hidden = customTot === 0;
+  $('#pageSelectBtn').classList.toggle('on', customTot > 0);
+  $('#pageSelectBtn').textContent = customTot > 0 ? `⊞ Pages (${customTot})` : '⊞ Select pages';
+  updateRunLabel();
+}
+
+function updateRunLabel() {
+  const eff = effectiveSelection();
+  const btn = $('#runBtn');
+  btn.disabled = state.busy || !state.root || !state.wm || eff.count === 0;
+  btn.innerHTML = eff.hasPartial
+    ? `Remove ${eff.count} selected page(s) in place<small>partial page filter active · staged + rollback</small>`
+    : `Remove watermarks in place<small>staged + rollback · originals overwritten</small>`;
+}
+
+function renderFilmstrip() {
+  const strip = $('#filmstrip');
+  strip.innerHTML = '';
+  if (!state.images.length) {
+    strip.innerHTML = '<span class="note">No pages in this folder — pick a chapter subfolder.</span>';
+    return;
+  }
+  const shown = state.images.slice(0, 200);
+  if (state.images.length > shown.length) {
+    const note = document.createElement('span');
+    note.className = 'note';
+    note.textContent = `+${state.images.length - shown.length} more`;
+    strip.append(note);
+  }
+  for (const img of shown) {
+    const b = document.createElement('button');
+    b.className = 'thumb' + (img.path === state.image ? ' on' : '');
+    const no = pageNumber(img.name);
+    b.dataset.page = no == null ? '' : String(no);
+    if (no == null) b.title = img.name;
+    b.dataset.path = img.path;
+    b.innerHTML = `<img loading="lazy" alt="" src="/api/thumb?w=160&path=${encodeURIComponent(img.path)}&v=${state.thumbVer}">`;
+    b.addEventListener('click', () => selectImage(img.path, true));
+    strip.append(b);
+  }
+}
+
+function markFilmstrip() {
+  $$('#filmstrip .thumb').forEach(t => t.classList.toggle('on', t.dataset.path === state.image));
+}
+
+function waitImage(img) {
+  if (img.complete && img.naturalWidth) return Promise.resolve();
+  return new Promise(res => {
+    const done = () => { img.removeEventListener('load', done); img.removeEventListener('error', done); setTimeout(res, 0); };
+    img.addEventListener('load', done); img.addEventListener('error', done);
+    setTimeout(res, 4000);
+  });
+}
+
+async function selectImage(path, preview) {
+  state.image = path;
+  markFilmstrip();
+  showRawPreview();
+  if (preview) { await waitImage($('#imgBefore')); await runPreview(); }
+}
+
+function showRawPreview() {
+  if (!state.image) return;
+  state.afterSrc = '';
+  $('#canvas').hidden = false;
+  $('#emptyState').hidden = true;
+  $('#imgBefore').src = '/api/raw?path=' + encodeURIComponent(state.image);
+  $('#imgAfter').src = '/api/raw?path=' + encodeURIComponent(state.image);
+  applyMode();
+  layoutCanvas();
+}
+
+async function runPreview() {
+  if (state.previewing) return;
+  if (state.busy && !scanState.job) return;
+  if (!state.wm) { toast('Pick a watermark PNG first.'); return; }
+  if (!state.image) { toast('Pick a page first.'); return; }
+  state.previewing = true;
+  setLoading(true, 'Fitting the watermark on this page…');
+  try {
+    const d = await api('/api/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ wm: state.wm, image: state.image, opts: readOpts() })
+    });
+    $('#imgBefore').src = d.before;
+    $('#imgAfter').src = d.after;
+    state.afterSrc = d.after;
+    if (d.fit && state.corner === 'auto') {
+      state.wfrac = Math.min(1, Math.max(0.002, d.fit.w));
+      state.hfrac = Math.min(1, Math.max(0.002, d.fit.h));
+      syncSizeFields();
+      log(`auto-sized the watermark to ${(d.fit.w * 100).toFixed(2)}% wide`, 'ok');
+    }
+    $('#canvas').hidden = false;
+    $('#emptyState').hidden = true;
+    applyMode();
+    layoutCanvas();
+    const first = (d.note || '').trim().split('\n')[0] || 'preview ready';
+    log(`${state.image.split(/[\\/]/).pop()} — ${first} (${d.ms} ms)`, d.weak ? 'warn' : 'ok');
+    if (d.weak) toast(first);
+  } catch (err) {
+    toast(err.message); log(err.message, 'error');
+  } finally {
+    state.previewing = false;
+    setLoading(false);
+    if (advDirty && !state.busy) { advDirty = false; setTimeout(runPreview, 60); }
+  }
+}
+
+async function downloadPage() {
+  if (!state.image) { toast('Pick a page first.'); return; }
+  const src = state.afterSrc || ('/api/raw?path=' + encodeURIComponent(state.image));
+  const name = state.image.split(/[\\/]/).pop();
+  const target = state.afterSrc ? name.replace(/(\.[^.]+)$/, '-clean.jpg') : name;
+  const btn = $('#downloadBtn');
+  if (btn.dataset.busy) return;
+  btn.dataset.busy = '1';
+  btn.textContent = '⤓ Saving…';
+  try {
+    const res = await fetch(src);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = target;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    toast('Saved ' + target, true);
+  } catch (err) {
+    toast('Download failed: ' + err.message);
+  } finally {
+    delete btn.dataset.busy;
+    btn.textContent = '⤓ Page';
+  }
+}
+
+/* ---------------------------------------------------------------- compare */
+function applyMode() {
+  const before = $('#imgBefore');
+  const line = $('#splitLine');
+  const compare = $('#compare');
+  if (state.mode === 'before') { before.style.clipPath = 'inset(0)'; line.hidden = true; compare.style.setProperty('--x', '50%'); }
+  else if (state.mode === 'after') { before.style.clipPath = 'inset(0 0 0 100%)'; line.hidden = true; compare.style.setProperty('--x', '50%'); }
+  else { before.style.clipPath = ''; line.hidden = false; if (!compare.dataset.x) compare.style.setProperty('--x', '50%'); }
+  $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  $('#tagBefore').hidden = state.mode === 'after';
+  $('#tagAfter').hidden = state.mode === 'before';
+  drawWmBox();
+}
+
+(function splitDrag() {
+  const compare = $('#compare');
+  const line = $('#splitLine');
+  let dragging = false;
+  const setX = clientX => {
+    const r = compare.getBoundingClientRect();
+    const pct = Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100));
+    compare.style.setProperty('--x', pct + '%');
+    compare.dataset.x = '1';
+  };
+  compare.addEventListener('pointerdown', e => {
+    if (state.mode !== 'split') return;
+    if (state.corner === 'custom') return;        // custom position: the page moves the watermark
+    if (e.target.closest('#wmBox')) return;       // watermark handles have their own gestures
+    dragging = true; compare.setPointerCapture(e.pointerId); setX(e.clientX);
+  });
+  compare.addEventListener('pointermove', e => { if (dragging) setX(e.clientX); });
+  compare.addEventListener('pointerup', () => { dragging = false; });
+  compare.addEventListener('pointercancel', () => { dragging = false; });
+})();
+
+/* --------------------------------------------------------------- watermark */
+function setWm(path, silent) {
+  state.wm = path || '';
+  $('#wmPath').value = state.wm;
+  const thumb = $('#wmThumb');
+  const ghost = $('#wmGhost');
+  if (state.wm) {
+    const src = '/api/raw?path=' + encodeURIComponent(state.wm) + '&t=' + Date.now();
+    thumb.dataset.empty = '';
+    thumb.src = src;
+    ghost.src = src;
+    thumb.onerror = () => { thumb.removeAttribute('src'); thumb.dataset.empty = '1'; ghost.removeAttribute('src'); drawWmBox(); };
+    const probe = new Image();
+    probe.onload = () => {
+      state.wmW = probe.naturalWidth; state.wmH = probe.naturalHeight;
+      syncSizeFields(); layoutCanvas();
+    };
+    probe.src = src;
+  } else {
+    thumb.removeAttribute('src');
+    thumb.dataset.empty = '1';
+    ghost.removeAttribute('src');
+  }
+  updateRunLabel(parseInt($('#pageCount').textContent, 10) || 0);
+  drawWmBox();
+  if (!silent && state.wm) log('watermark: ' + state.wm);
+}
+
+async function uploadWm(file) {
+  if (!file) return;
+  if (!/\.png$/i.test(file.name)) { toast('Watermark must be a transparent PNG.'); return; }
+  setLoading(true, 'Uploading watermark…');
+  try {
+    const res = await fetch('/api/upload-wm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name) },
+      body: file
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Upload failed');
+    setWm(d.path);
+    log('imported watermark → ' + d.path, 'ok');
+    toast('Watermark loaded — preview updated.', true);
+    if (state.image) runPreview();
+  } catch (err) { toast(err.message); log(err.message, 'error'); }
+  finally { setLoading(false); }
+}
+
+/* ------------------------------------------------------------------- bulk */
+async function launchJob({ pages = null, chapters = null, output = null, keepBackup = false, count = 0 }) {
+  state.busy = true;
+  state.seen = 0;
+  $('#log').innerHTML = '';
+  $('#progressBar').style.width = '0%';
+  $('#statusDot').className = 'status-dot running';
+  $('#actTitle').textContent = 'Starting…';
+  $('#actCount').textContent = '0 / ' + count;
+  $('#cancelBtn').hidden = false;
+  updateRunLabel();
+  try {
+    const body = { root: state.root, wm: state.wm, opts: readOpts(), keepBackup };
+    if (pages) body.pages = pages;
+    else if (chapters) body.chapters = chapters;
+    if (output) body.output = output;
+    const d = await api('/api/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    state.job = d.id;
+    log('run started: ' + d.id);
+    poll();
+  } catch (err) {
+    toast(err.message); log(err.message, 'error');
+    finishRun('failed', err.message, 0);
+  }
+}
+
+async function startRun() {
+  if (state.busy) return;
+  if (!state.root) { toast('Choose a source folder first.'); return; }
+  if (!state.wm) { toast('Pick a watermark PNG first.'); return; }
+  const eff = effectiveSelection();
+  if (!eff.count) { toast('No chapters or pages selected.'); return; }
+  const chs = eff.chs;
+  const here = new Set(state.chapters.map(c => c.path));
+  const other = [...state.pageSel].filter(([folder, s]) => !here.has(folder) && s.size);
+  const picked = chs.slice(0, 8).map(c => {
+    const s = state.pageSel.get(c.path);
+    return s && s.size ? `${c.key} (${s.size}/${c.pages} p)` : `${c.key} (all ${c.pages} p)`;
+  });
+  for (const [folder, s] of other.slice(0, 8)) {
+    picked.push(`${folder.split(/[\\/]/).filter(Boolean).pop() || folder} (${s.size} p · other folder)`);
+  }
+  if (chs.length > 8 || other.length > 8) picked.push('…');
+  const scope = chs.length === state.chapters.length && !eff.hasPartial
+    ? `all ${chs.length} chapter(s)`
+    : picked.join('\n  ');
+  const ok = window.confirm(
+    `Replace ${eff.count} page(s) in place?\n\nFolder: ${state.root}\nScope:\n  ${scope}\n\n` +
+    `Originals will be overwritten (staged with rollback${$('#keepBackup').checked ? ', backups kept' : ''}).`);
+  if (!ok) return;
+  await launchJob({
+    pages: eff.pages,
+    chapters: eff.pages ? null : [...state.chapterSel],
+    keepBackup: $('#keepBackup').checked,
+    count: eff.count
+  });
+}
+
+async function poll() {
+  if (!state.job) return;
+  let j;
+  try { j = await api('/api/job?id=' + encodeURIComponent(state.job)); }
+  catch (err) { log(err.message, 'error'); finishRun('failed', err.message, 0); return; }
+
+  $('#actTitle').textContent = j.status === 'running'
+    ? (j.current ? `Processing ${j.current}` : 'Preparing…')
+    : (j.status === 'done' ? 'Finished' : j.status === 'cancelled' ? 'Cancelled' : 'Failed');
+  $('#actCount').textContent = `${j.done} / ${j.total}`;
+  $('#progressBar').style.width = j.total ? Math.round((j.done / j.total) * 100) + '%' : '0%';
+  $('#statusDot').className = 'status-dot ' + j.status;
+
+  for (const e of j.events.slice(state.seen)) log(e.msg, e.level);
+  state.seen = j.events.length;
+
+  if (j.status === 'running') setTimeout(poll, 800);
+  else {
+    const changed = Math.max(0, j.done - j.failed);
+    const verb = j.output ? 'saved' : 'replaced';
+    const detail = j.status === 'done'
+      ? `${changed} page(s) ${verb} · ${j.chaptersDone}/${j.chaptersTotal} folder(s)`
+        + (j.failed ? ` (${j.failed} skipped — watermark not detected)` : '')
+      : j.status === 'cancelled' ? `${changed} page(s) ${verb} before cancelling` : 'see activity log';
+    finishRun(j.status, detail, changed);
+    if (j.status === 'done' && changed > 0 && !j.output) {
+      state.thumbVer += 1;
+      renderFilmstrip();
+      if (state.image) setTimeout(() => runPreview(), 300);
+    }
+  }
+}
+
+function finishRun(status, detail, changed = 1) {
+  state.job = null;
+  state.busy = false;
+  $('#cancelBtn').hidden = true;
+  const visualStatus = (status === 'done' && changed === 0) ? 'cancelled' : status;
+  $('#statusDot').className = 'status-dot ' + visualStatus;
+  $('#actTitle').textContent = (status === 'done' ? 'Finished — ' : status === 'cancelled' ? 'Cancelled — ' : 'Failed — ') + (detail || '');
+  updateRunLabel();
+  if (status === 'done' && changed > 0) toast(detail || 'Removal complete.', true);
+  else if (status === 'done' && changed === 0) toast('0 pages changed — watermark was not detected. Check Position (try Corner/Custom or AUTO) and Activity log.');
+  else if (status === 'failed') toast('Run failed: ' + detail);
+}
+
+async function cancelRun() {
+  if (!state.job) return;
+  try { await api('/api/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: state.job }) }); }
+  catch (err) { toast(err.message); }
+}
+
+/* ---------------------------------------------------------------- scan grid */
+const scanState = { job: null, accept: 1.25, seen: 0, count: 0, problems: 0, chapters: {}, filter: 'all' };
+
+function scanReset() {
+  scanState.job = null; scanState.seen = 0; scanState.count = 0; scanState.problems = 0;
+  scanState.chapters = {};
+  $('#scanBody').innerHTML = '<div class="note">Scanning every page — this mirrors the removal fit but never writes files.</div>';
+  $('#scanBar').style.width = '0%';
+  $('#scanCount').textContent = '';
+  $('#scanSummary').textContent = 'no pages scanned yet';
+  $('#scanDot').className = 'status-dot running';
+  $('#scanTitle').textContent = 'Starting…';
+  $('#scanCancel').hidden = false;
+}
+
+function scanFlagged(entry) {
+  return entry.weak || (entry.score != null && entry.score > scanState.accept);
+}
+
+function scanAdd(entry) {
+  const flag = scanFlagged(entry);
+  scanState.count += 1;
+  scanState.problems += flag ? 1 : 0;
+  if (scanState.count === 1) $('#scanBody').innerHTML = '';
+  if (!scanState.chapters[entry.chapter]) {
+    const sec = document.createElement('section');
+    sec.className = 'scan-chapter';
+    sec.innerHTML = `<h4>${esc(entry.chapter)}<span class="ct"></span></h4><div class="scan-grid"></div>`;
+    $('#scanBody').append(sec);
+    scanState.chapters[entry.chapter] = { sec, grid: sec.querySelector('.scan-grid'), total: 0, flagged: 0 };
+  }
+  const ch = scanState.chapters[entry.chapter];
+  ch.total += 1; ch.flagged += flag ? 1 : 0;
+  ch.sec.querySelector('.ct').textContent = `${ch.flagged}/${ch.total} flagged`;
+  ch.sec.querySelector('.ct').classList.toggle('flagged', ch.flagged > 0);
+
+  const tile = document.createElement('button');
+  tile.className = 'tile ' + (flag ? 'bad' : 'ok') + (scanState.filter === 'problems' && !flag ? ' hide' : '');
+  tile.dataset.flag = flag ? '1' : '0';
+  const no = pageNumber(entry.file);
+  tile.title = `${no == null ? '' : `Page ${no} — `}${entry.file}\n${entry.note || ''}`;
+  const badge = entry.weak ? 'miss'
+    : entry.score == null ? '—'
+    : entry.score > 99 ? 'high'
+    : entry.score.toFixed(2);
+  tile.innerHTML = `<img loading="lazy" alt="" src="/api/thumb?w=280&path=${encodeURIComponent(entry.path)}">
+    <span class="score">${badge}</span>
+    <span class="nm">${esc(entry.file)}</span>`;
+  tile.addEventListener('click', () => openScannedPage(entry));
+  ch.grid.append(tile);
+
+  $('#scanSummary').innerHTML = `${scanState.count} page(s) · <b>${scanState.problems}</b> need attention`;
+  $('#scanCount').textContent = `${scanState.count} scanned`;
+}
+
+function scanApplyFilter() {
+  for (const ch of Object.values(scanState.chapters)) {
+    for (const tile of ch.grid.children) {
+      tile.classList.toggle('hide', scanState.filter === 'problems' && tile.dataset.flag === '0');
+    }
+    ch.sec.classList.toggle('hide', scanState.filter === 'problems' && ch.flagged === 0);
+  }
+  $$('#scanFilters button').forEach(b => b.classList.toggle('on', b.dataset.filter === scanState.filter));
+}
+
+async function startScan() {
+  if (state.busy) return;
+  if (!state.root) { toast('Choose a source folder first.'); return; }
+  if (!state.wm) { toast('Pick a watermark PNG first.'); return; }
+  if (!selectedPages()) { toast('Select at least one chapter to scan.'); return; }
+  scanReset();
+  $('#scanOverlay').classList.add('on');
+  state.busy = true;
+  updateRunLabel();
+  try {
+    const d = await api('/api/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ root: state.root, wm: state.wm, opts: readOpts(), mode: 'scan', chapters: [...state.chapterSel], pages: effectiveSelection().pages })
+    });
+    scanState.job = d.id;
+    scanState.accept = readOpts().accept;
+    log('detection scan started (no files written)');
+    pollScan();
+  } catch (err) {
+    toast(err.message); log(err.message, 'error');
+    state.busy = false; updateRunLabel();
+    $('#scanTitle').textContent = 'Failed — ' + err.message;
+    $('#scanDot').className = 'status-dot failed';
+    $('#scanCancel').hidden = true;
+  }
+}
+
+async function pollScan() {
+  if (!scanState.job) return;
+  let j;
+  try { j = await api('/api/job?id=' + encodeURIComponent(scanState.job)); }
+  catch (err) {
+    toast(err.message); scanState.job = null; state.busy = false; updateRunLabel(); return;
+  }
+  for (const e of j.events.slice(scanState.seen)) log(e.msg, e.level);
+  scanState.seen = j.events.length;
+  for (const r of j.results.slice(scanState.count)) scanAdd(r);
+
+  $('#scanTitle').textContent = j.status === 'running'
+    ? (j.current ? `Scanning ${j.current}` : 'Preparing…')
+    : j.status === 'done' ? 'Scan finished' : j.status === 'cancelled' ? 'Cancelled' : 'Failed';
+  $('#scanCount').textContent = `${j.done} / ${j.total}`;
+  $('#scanBar').style.width = j.total ? Math.round((j.done / j.total) * 100) + '%' : '0%';
+  $('#scanDot').className = 'status-dot ' + j.status;
+
+  if (j.status === 'running') { setTimeout(pollScan, 800); return; }
+
+  scanState.job = null;
+  state.busy = false;
+  $('#scanCancel').hidden = true;
+  updateRunLabel();
+  scanApplyFilter();
+  if (scanState.problems && j.status !== 'failed') {
+    toast(`${scanState.problems} page(s) need attention — opened the flagged view.`);
+    scanState.filter = 'problems';
+    scanApplyFilter();
+  } else if (!scanState.count) {
+    $('#scanBody').innerHTML = '<div class="note">No pages found under this folder.</div>';
+  }
+}
+
+async function openScannedPage(entry) {
+  $('#scanOverlay').classList.remove('on');
+  const folder = entry.path.replace(/[\\/][^\\/]*$/, '') || dirname(entry.path);
+  if (state.chapters.some(g => g.path === folder)) await loadPages(folder, { noPreview: true });
+  else await loadFolder(folder, { noPreview: true });
+  await selectImage(entry.path, true);
+}
+
+function dirname(p) { const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')); return i > 0 ? p.slice(0, i) : p; }
+
+async function cancelScan() {
+  if (!scanState.job) return;
+  try { await api('/api/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: scanState.job }) }); }
+  catch (err) { toast(err.message); }
+}
+
+/* ----------------------------------------------------- watermark box drag */
+(function wmGestures() {
+  const canvas = $('#canvas'), box = $('#wmBox');
+  let drag = null, moved = false;
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    if (!box.classList.contains('on')) return;
+    const inBox = box.contains(e.target);
+    if (!inBox && state.corner !== 'custom') return;
+    const r = rectNow();
+    if (!r) return;
+    e.preventDefault(); e.stopPropagation();
+    const dir = inBox ? (e.target.dataset.dir || 'move') : 'move';
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    drag = { dir, sx: e.clientX, sy: e.clientY, rect: r };
+    moved = false;
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const c = $('#canvas');
+    const dx = (e.clientX - drag.sx) / Math.max(1, c.clientWidth);
+    const dy = (e.clientY - drag.sy) / Math.max(1, c.clientHeight);
+    if (!moved && Math.abs(dx) + Math.abs(dy) < 0.001) return;
+    moved = true;
+    const r = resizeRect(drag.rect, drag.dir, dx, dy, e.ctrlKey || e.metaKey);
+    state.wfrac = r.w; state.hfrac = r.h;
+    state.corner = 'custom'; state.customPos = { x: r.x, y: r.y };
+    updatePosUI(); syncSizeFields(); drawWmBox();
+  });
+  const end = () => {
+    if (!drag) return;
+    drag = null;
+    if (moved) { syncSizeFields(); runPreview(); }
+  };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+})();
+
+/* -------------------------------------------------------------- folder modal */
+const browser = { path: '', parent: null };
+async function openBrowser(start) {
+  $('#browserOverlay').classList.add('on');
+  await navBrowser(start || state.root || '');
+}
+async function navBrowser(path) {
+  const list = $('#browserList');
+  list.innerHTML = '<div class="brow"><span class="nm" style="color:#5f6579">Loading…</span></div>';
+  try {
+    const d = await api('/api/fs?path=' + encodeURIComponent(path || ''));
+    browser.path = d.path;
+    browser.parent = d.parent;
+    $('#browserPath').value = d.path;
+    list.innerHTML = '';
+    if (d.root) {
+      const head = document.createElement('div');
+      head.className = 'brow';
+      head.innerHTML = '<span class="ico">⌂</span><span class="nm">Home — ' + esc(d.home) + '</span>';
+      head.style.cursor = 'pointer';
+      head.addEventListener('click', () => navBrowser(d.home));
+      list.append(head);
+    }
+    if (!d.dirs.length && !d.images.length) {
+      list.innerHTML = '<div class="brow"><span class="nm" style="color:#5f6579">Empty folder — use it anyway or go up.</span></div>';
+    }
+    for (const dir of d.dirs) {
+      const row = document.createElement('button');
+      row.className = 'brow';
+      row.innerHTML = `<span class="ico">▸</span><span class="nm">${esc(dir.name)}</span><span class="ct">${dir.images ? dir.images + ' img' : 'folder'}</span>`;
+      row.addEventListener('click', () => navBrowser(dir.path));
+      list.append(row);
+    }
+    for (const img of d.images.slice(0, 40)) {
+      const row = document.createElement('div');
+      row.className = 'brow leaf';
+      row.innerHTML = `<span class="ico">▧</span><span class="nm">${esc(img.name)}</span><span class="ct">${Math.round(img.size / 1024)} KB</span>`;
+      list.append(row);
+    }
+  } catch (err) {
+    list.innerHTML = '<div class="brow"><span class="nm" style="color:#ff6b81">' + esc(err.message) + '</span></div>';
+    toast(err.message);
+  }
+}
+
+/* ------------------------------------------------------------------- boot */
+function bind() {
+  $('#rootPath').addEventListener('change', e => loadFolder(e.target.value.trim()));
+  $('#rootPath').addEventListener('keydown', e => { if (e.key === 'Enter') loadFolder(e.target.value.trim()); });
+  $('#browseBtn').addEventListener('click', () => openBrowser(state.root));
+  $('#emptyBrowse').addEventListener('click', () => openBrowser(state.root));
+  $('#browserClose').addEventListener('click', () => $('#browserOverlay').classList.remove('on'));
+  $('#browserCancel').addEventListener('click', () => $('#browserOverlay').classList.remove('on'));
+  $('#browserGo').addEventListener('click', () => navBrowser($('#browserPath').value.trim()));
+  $('#browserPath').addEventListener('keydown', e => { if (e.key === 'Enter') navBrowser(e.target.value.trim()); });
+  $('#browserUp').addEventListener('click', () => { if (browser.parent) navBrowser(browser.parent); });
+  $('#browserUse').addEventListener('click', async () => {
+    $('#browserOverlay').classList.remove('on');
+    if (browser.path) await loadFolder(browser.path);
+  });
+  $('#browserOverlay').addEventListener('click', e => { if (e.target.id === 'browserOverlay') $('#browserOverlay').classList.remove('on'); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#browserOverlay').classList.remove('on'); $('#scanOverlay').classList.remove('on'); $('#pageSelectOverlay').classList.remove('on'); } });
+
+  $$('#cornerSeg button').forEach(b => b.addEventListener('click', () => {
+    const c = b.dataset.corner;
+    if (c === 'custom' && !state.customPos) {
+      const W = state.imgW || 1, H = state.imgH || 1;
+      const w = Math.min(1, state.wfrac), h = Math.min(1, hfracNow());
+      const mx = (parseFloat($('#marginX').value) || 0) / W;
+      const my = (parseFloat($('#marginY').value) || 0) / H;
+      state.customPos = { x: clamp01(1 - w - mx), y: clamp01(1 - h - my) };
+    }
+    state.corner = c;
+    updatePosUI();
+    if (state.image) runPreview();
+  }));
+  const sizeChanged = (which) => {
+    if (which === 'w') {
+      state.wfrac = clampNum($('#sizeW').value, state.wfrac * 100, 0.5, 100) / 100;
+    } else {
+      state.hfrac = clampNum($('#sizeH').value, hfracNow() * 100, 0.5, 100) / 100;
+    }
+    if (state.corner === 'custom') {
+      const r = rectNow();
+      if (r) state.customPos = { x: r.x, y: r.y };
+    }
+    syncSizeFields(); drawWmBox();
+    if (state.image) runPreview();
+  };
+  $('#sizeW').addEventListener('change', () => sizeChanged('w'));
+  $('#sizeH').addEventListener('change', () => sizeChanged('h'));
+  ['sizeW', 'sizeH'].forEach(id => $('#' + id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); }));
+  const posChanged = () => {
+    const r = rectNow();
+    if (!r) return;
+    const x = Math.min(clampNum($('#posX').value, r.x * 100, 0, 100) / 100, 1 - r.w);
+    const y = Math.min(clampNum($('#posY').value, r.y * 100, 0, 100) / 100, 1 - r.h);
+    state.corner = 'custom';
+    state.customPos = { x, y };
+    updatePosUI();
+    if (state.image) runPreview();
+  };
+  ['posX', 'posY'].forEach(id => {
+    $('#' + id).addEventListener('change', posChanged);
+    $('#' + id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  });
+  ['marginX', 'marginY'].forEach(id => $('#' + id).addEventListener('change', () => {
+    updatePosUI();
+    if (state.image) runPreview();
+  }));
+  $('#imgBefore').addEventListener('load', () => {
+    const n = $('#imgBefore');
+    if (n.naturalWidth && n.naturalHeight) { state.imgW = n.naturalWidth; state.imgH = n.naturalHeight; }
+    syncSizeFields(); layoutCanvas();
+  });
+  $('#imgAfter').addEventListener('load', layoutCanvas);
+  window.addEventListener('resize', layoutCanvas);
+  $('#zoomIn').addEventListener('click', () => setZoom(state.zoom * 1.25));
+  $('#zoomOut').addEventListener('click', () => setZoom(state.zoom / 1.25));
+  $('#zoomFit').addEventListener('click', () => setZoom(1));
+  $('#viewport').addEventListener('wheel', e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setZoom(state.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12));
+  }, { passive: false });
+  $('#maxBtn').addEventListener('click', () => {
+    const on = document.body.classList.toggle('max');
+    $('#maxBtn').classList.toggle('on', on);
+    $('#maxBtn').title = on ? 'Restore panels' : 'Maximize the page (hide panels)';
+    setTimeout(layoutCanvas, 60);
+  });
+  $$('#modeSeg button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; applyMode(); }));
+  $('#gain').addEventListener('input', e => $('#gainLabel').textContent = (+e.target.value).toFixed(2) + '×');
+  $('#previewBtn').addEventListener('click', runPreview);
+  $('#downloadBtn').addEventListener('click', downloadPage);
+  // Advanced values were read on request but never re-applied, so the panel felt dead.
+  let advTimer = 0;
+  ['scaleRef', 'search', 'accept', 'maxInst', 'optGhost', 'optPolish', 'optScaleFit', 'optFast']
+    .forEach(id => $('#' + id).addEventListener('change', () => {
+      clearTimeout(advTimer);
+      advTimer = setTimeout(() => {
+        if (!state.image || state.busy) return;
+        if (state.previewing) { advDirty = true; return; }
+        runPreview();
+      }, 350);
+    }));
+  const setTheme = t => {
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('unwm-theme', t); } catch (e) { /* private mode */ }
+    $$('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+  };
+  $$('#themeSeg button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+  setTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+  $('#scanBtn').addEventListener('click', () => {
+    if (scanState.job) { $('#scanOverlay').classList.add('on'); return; }
+    if (scanState.count) { $('#scanOverlay').classList.add('on'); return; }
+    startScan();
+  });
+  $('#scanClose').addEventListener('click', () => $('#scanOverlay').classList.remove('on'));
+  $('#scanRescan').addEventListener('click', startScan);
+  $('#scanCancel').addEventListener('click', cancelScan);
+  $('#scanOverlay').addEventListener('click', e => { if (e.target.id === 'scanOverlay') $('#scanOverlay').classList.remove('on'); });
+  $$('#scanFilters button').forEach(b => b.addEventListener('click', () => {
+    scanState.filter = b.dataset.filter; scanApplyFilter();
+  }));
+  $('#chAll').addEventListener('click', () => {
+    state.chapterSel = new Set(state.chapters.map(g => g.key));
+    $$('#chapterList input').forEach(i => { i.checked = true; });
+    updateChapterUI();
+  });
+  $('#chNone').addEventListener('click', () => {
+    state.chapterSel = new Set();
+    $$('#chapterList input').forEach(i => { i.checked = false; });
+    updateChapterUI();
+  });
+  $('#runBtn').addEventListener('click', startRun);
+  $('#cancelBtn').addEventListener('click', cancelRun);
+  $('#clearLog').addEventListener('click', () => { $('#log').innerHTML = ''; });
+  $('#keepBackup').addEventListener('change', updateRunLabel);
+  $('#wmPath').addEventListener('change', e => { setWm(e.target.value.trim(), true); });
+  $('#wmPick').addEventListener('click', () => $('#wmFile').click());
+  $('#wmDrop').addEventListener('click', e => { if (e.target.id === 'wmPick') return; $('#wmFile').click(); });
+  $('#wmFile').addEventListener('change', e => uploadWm(e.target.files[0]));
+  ['dragenter', 'dragover'].forEach(ev => $('#wmDrop').addEventListener(ev, e => { e.preventDefault(); $('#wmDrop').classList.add('hot'); }));
+  ['dragleave', 'drop'].forEach(ev => $('#wmDrop').addEventListener(ev, e => { e.preventDefault(); $('#wmDrop').classList.remove('hot'); }));
+  $('#wmDrop').addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) uploadWm(f); });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); startRun(); }
+  });
+  // prevent the whole window from navigating when a file is dropped outside the watermark box
+  ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => { if (e.target.closest('#wmDrop')) return; e.preventDefault(); }));
+  $('#chClearPages').addEventListener('click', () => {
+    state.pageSel.clear();
+    updateChapterUI();
+    toast('Page selection filter cleared.', true);
+  });
+  $('#pageSelectBtn').addEventListener('click', () => openPageSelect());
+  $('#pageSelectClose').addEventListener('click', closePageSelect);
+  $('#pageSelectDone').addEventListener('click', closePageSelect);
+  $('#pageSelectOverlay').addEventListener('click', e => {
+    if (e.target.id === 'pageSelectOverlay') closePageSelect();
+  });
+  $('#pagePrev').addEventListener('click', () => stepPageChapter(-1));
+  $('#pageNext').addEventListener('click', () => stepPageChapter(1));
+  $('#pageChapter').addEventListener('change', e => selectChapter(e.target.value));
+  $('#pageSelectAll').addEventListener('click', () => {
+    const g = state.chapters.find(c => c.path === state.pageChapter);
+    if (!g) return;
+    const imgs = chapterImages(g);
+    if (imgs.length) state.pageSel.set(g.path, new Set(imgs.map(i => i.path)));
+    renderPageChapterSelect();
+    updatePageSelectUI();
+    updateChapterUI();
+  });
+  $('#pageSelectNone').addEventListener('click', () => {
+    state.pageSel.delete(state.pageChapter);
+    renderPageChapterSelect();
+    updatePageSelectUI();
+    updateChapterUI();
+  });
+  $('#pageSelectInv').addEventListener('click', () => {
+    const g = state.chapters.find(c => c.path === state.pageChapter);
+    if (!g) return;
+    const cur = state.pageSel.get(g.path) || new Set();
+    const next = new Set();
+    for (const img of chapterImages(g)) if (!cur.has(img.path)) next.add(img.path);
+    if (next.size) state.pageSel.set(g.path, next);
+    else state.pageSel.delete(g.path);
+    renderPageChapterSelect();
+    updatePageSelectUI();
+    updateChapterUI();
+  });
+  $('#pageSelectClearAll').addEventListener('click', () => {
+    state.pageSel.clear();
+    state.pageLastIdx = null;
+    renderPageChapterSelect();
+    updatePageSelectUI();
+    updateChapterUI();
+  });
+  $('#pageSelectGrid').addEventListener('click', e => {
+    const row = e.target.closest('.ps-row');
+    if (!row) return;
+    const idx = parseInt(row.dataset.idx, 10);
+    const chk = e.target.closest('.ps-chk');
+    const cur = state.pageSel.get(state.pageChapter);
+    const desired = chk ? chk.checked : !(cur && cur.has(row.dataset.path));
+    applyPageToggle(idx, desired, e.shiftKey);
+  });
+  $('#pageSelectOutput').addEventListener('input', () => { state.pageOutTouched = true; updatePageSelectUI(); });
+  $('#pageSelectInPlace').addEventListener('change', updatePageSelectUI);
+  $('#pageSelectRun').addEventListener('click', pageSelectRun);
+}
+
+/* ------------------------------------------------------ page select */
+function renderPageChapterSelect() {
+  const sel = $('#pageChapter');
+  sel.innerHTML = '';
+  for (const g of state.chapters) {
+    const o = document.createElement('option');
+    o.value = g.path;
+    const s = state.pageSel.get(g.path);
+    const name = g.key === '(root)' ? '(root folder)' : g.key;
+    o.textContent = s && s.size ? `${name}  [${s.size}/${g.pages}]` : `${name}  (${g.pages}p)`;
+    sel.append(o);
+  }
+  sel.value = state.pageChapter;
+  const idx = state.chapters.findIndex(c => c.path === state.pageChapter);
+  $('#pagePrev').disabled = idx <= 0;
+  $('#pageNext').disabled = idx < 0 || idx >= state.chapters.length - 1;
+}
+
+function stepPageChapter(delta) {
+  const idx = state.chapters.findIndex(c => c.path === state.pageChapter);
+  const next = state.chapters[idx + delta];
+  if (next) selectChapter(next.path);
+}
+
+function applyPageToggle(idx, desired, shift) {
+  const g = state.chapters.find(c => c.path === state.pageChapter);
+  if (!g) return;
+  const imgs = chapterImages(g);
+  const set = new Set(state.pageSel.get(g.path) || []);
+  const lo = shift && state.pageLastIdx != null ? Math.min(state.pageLastIdx, idx) : idx;
+  const hi = shift && state.pageLastIdx != null ? Math.max(state.pageLastIdx, idx) : idx;
+  for (let i = lo; i <= hi; i++) {
+    if (!imgs[i]) continue;
+    if (desired) set.add(imgs[i].path);
+    else set.delete(imgs[i].path);
+  }
+  state.pageLastIdx = idx;
+  if (set.size) state.pageSel.set(g.path, set);
+  else state.pageSel.delete(g.path);
+  renderPageChapterSelect();
+  updatePageSelectUI();
+  updateChapterUI();
+}
+
+function updatePageSelectUI() {
+  const g = state.chapters.find(c => c.path === state.pageChapter);
+  const curSet = state.pageSel.get(state.pageChapter) || new Set();
+  const chTotal = g ? chapterImages(g).length : 0;
+  $$('#pageSelectGrid .ps-row').forEach(row => {
+    const on = curSet.has(row.dataset.path);
+    row.classList.toggle('on', on);
+    const chk = row.querySelector('.ps-chk');
+    if (chk) chk.checked = on;
+  });
+  const totalSel = totalCustomPages();
+  const chCount = state.pageSel.size;
+  $('#pageSelectCount').textContent = chCount > 1
+    ? `This chapter: ${curSet.size}/${chTotal} · Total: ${totalSel} page(s) across ${chCount} chapters`
+    : `Selected: ${curSet.size} / ${chTotal} page(s)`;
+  const inPlace = $('#pageSelectInPlace').checked;
+  const outEl = $('#pageSelectOutput');
+  outEl.disabled = inPlace;
+  outEl.style.opacity = inPlace ? '.45' : '1';
+  const needOut = !inPlace && !outEl.value.trim();
+  const runBtn = $('#pageSelectRun');
+  runBtn.disabled = state.busy || totalSel === 0 || !state.wm || !state.root || needOut;
+  runBtn.textContent = totalSel > 0 ? `Run on ${totalSel} selected page(s)` : 'Run on selected';
+}
+
+function renderPageGrid() {
+  const grid = $('#pageSelectGrid');
+  grid.innerHTML = '';
+  const g = state.chapters.find(c => c.path === state.pageChapter);
+  if (!g) { $('#pageSelectCount').textContent = 'No chapters loaded'; return; }
+  const imgs = chapterImages(g);
+  const curSet = state.pageSel.get(g.path) || new Set();
+  if (!state.pageOutTouched) {
+    $('#pageSelectOutput').value = state.root.replace(/[\\/]+$/, '') + '_unwm';
+  }
+  imgs.forEach((img, idx) => {
+    const no = pageNumber(img.name);
+    const labelNum = no == null ? idx + 1 : no;
+    const on = curSet.has(img.path);
+    const row = document.createElement('div');
+    row.className = 'ps-row' + (on ? ' on' : '');
+    row.dataset.path = img.path;
+    row.dataset.idx = String(idx);
+    row.title = `Page ${labelNum} — ${img.name}`;
+    row.innerHTML = `<div class="ps-imgwrap" data-page="${labelNum}">
+        <span class="ps-num">#${labelNum}</span>
+        <input type="checkbox" class="ps-chk" ${on ? 'checked' : ''}>
+        <img class="ps-thumb" loading="lazy" alt="" src="/api/thumb?w=360&path=${encodeURIComponent(img.path)}&v=${state.thumbVer}">
+      </div>
+      <div class="ps-meta"><b>Page ${labelNum}</b><span>${esc(img.name)}</span></div>`;
+    grid.append(row);
+  });
+  updatePageSelectUI();
+}
+
+async function selectChapter(folder) {
+  const g = state.chapters.find(c => c.path === folder);
+  if (!g) return;
+  state.pageChapter = g.path;
+  state.pageLastIdx = null;
+  renderPageChapterSelect();
+  renderPageGrid();
+}
+
+async function openPageSelect(chapterFolder) {
+  if (!state.root) { toast('Choose a source folder first.'); return; }
+  if (!state.chapters.length) { toast('No image pages found in this folder.'); return; }
+  const currentView = state.chapters.find(c => c.path === state.view);
+  const target = (chapterFolder && state.chapters.find(c => c.path === chapterFolder))
+    || state.chapters.find(c => c.path === state.pageChapter)
+    || currentView
+    || state.chapters[0];
+  state.pageChapter = target.path;
+  state.pageLastIdx = null;
+  $('#pageSelectOverlay').classList.add('on');
+  renderPageChapterSelect();
+  renderPageGrid();
+}
+
+function closePageSelect() { $('#pageSelectOverlay').classList.remove('on'); }
+
+async function pageSelectRun() {
+  if (state.busy) return;
+  const pages = allCustomPagePaths();
+  if (!pages.length) { toast('Pick at least one page.'); return; }
+  if (!state.wm) { toast('Pick a watermark PNG first.'); return; }
+  const inPlace = $('#pageSelectInPlace').checked;
+  const output = inPlace ? null : $('#pageSelectOutput').value.trim();
+  if (!inPlace && !output) { toast('Enter an output folder or check "Replace in place".'); return; }
+  if (inPlace) {
+    const ok = window.confirm(
+      `Replace ${pages.length} selected page(s) across ${state.pageSel.size} chapter(s) in place?\n\n` +
+      `Unselected pages will not be touched (staged with rollback${$('#keepBackup').checked ? ', backups kept' : ''}).`);
+    if (!ok) return;
+  }
+  closePageSelect();
+  await launchJob({
+    pages,
+    output,
+    keepBackup: inPlace && $('#keepBackup').checked,
+    count: pages.length
+  });
+}
+
+async function boot() {
+  bind();
+  applyMode();
+  syncSizeFields();
+  updatePosUI();
+  try {
+    const cfg = await api('/api/config');
+    if (cfg.defaultWm) setWm(cfg.defaultWm, true);
+    if (cfg.root) { state.root = cfg.root; $('#rootPath').value = cfg.root; }
+    log('studio ready · engine: ' + cfg.engine);
+    if (state.root) await loadFolder(state.root);
+  } catch (err) { log('config: ' + err.message, 'error'); }
+  updateRunLabel(0);
+}
+
+boot();
+</script>
+</body>
+</html>
